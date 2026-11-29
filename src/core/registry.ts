@@ -64,6 +64,23 @@ export function validateRegistry(r: unknown): { registry?: Registry; errors: str
       if (!PLATFORMS.includes(pl as never)) errors.push(`${w}: urlByPlatform has unknown platform ${pl}`);
       checkSource(src, `${w}.urlByPlatform.${pl}`, errors);
     }
+    // ACCT-C16: per-account overrides: a well-formed account id, known platforms, sources only, header value only for header auth.
+    for (const [id, o] of Object.entries(c.byAccount ?? {})) {
+      const wa = `${w}.byAccount.${id}`;
+      if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)) errors.push(`${wa}: account id must be a lower-case registry/accounts.json id`);
+      if (!o || typeof o !== "object") { errors.push(`${wa}: must be an object`); continue; }
+      const extra = Object.keys(o).filter((k) => !["url", "urlByPlatform", "headerValue"].includes(k));
+      if (extra.length) errors.push(`${wa}: unknown field(s) ${extra.join(", ")}`);
+      if (o.url !== undefined) checkSource(o.url, `${wa}.url`, errors);
+      if (o.headerValue !== undefined) {
+        if (c.auth?.mode !== "header") errors.push(`${wa}.headerValue: only for header auth`);
+        checkSource(o.headerValue, `${wa}.headerValue`, errors);
+      }
+      for (const [pl, src] of Object.entries(o.urlByPlatform ?? {})) {
+        if (!PLATFORMS.includes(pl as never)) errors.push(`${wa}: urlByPlatform has unknown platform ${pl}`);
+        checkSource(src, `${wa}.urlByPlatform.${pl}`, errors);
+      }
+    }
     if (c.repo !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(c.repo)) errors.push(`${w}.repo: must look like owner/name`);
     if (c.googleOAuth !== undefined) {
       checkGoogleOAuth(c.googleOAuth, `${w}.googleOAuth`, errors);
