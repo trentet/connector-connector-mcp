@@ -155,7 +155,7 @@ export async function run(reg: Registry, req: RunRequest, opts: RunnerOptions = 
     const { platform, connector: c } = t;
     let watcher: LoginWatcher | undefined;
     try {
-      const rc = c && needsConnector ? await resolveConnector(c, platform, red, deps) : undefined;
+      const rc = c && needsConnector ? await resolveConnector(c, platform, red, deps, acc.id) : undefined;
       const label = c?.auth.mode === "oauth" ? c.auth.oauthLogin?.vaultLabel : undefined;
       const cred = label ? await deps.vault(label) : undefined;
       red.add(cred?.password); red.add(cred?.username);
@@ -187,10 +187,17 @@ export async function run(reg: Registry, req: RunRequest, opts: RunnerOptions = 
   }
 }
 
-async function resolveConnector(c: ConnectorDef, platform: Platform, red: Redactor, deps: ResolveDeps): Promise<ResolvedConnector> {
-  const url = await resolve(c.urlByPlatform?.[platform] ?? c.url!, red, deps);
+/**
+ * ACCT-C16: the account's own override (registry byAccount) wins, field by field, over the connector's own URL and
+ * header value, so each Claude account registers the connector with its own credential. The run's account is the one
+ * ACCT-001 chose (req.account); nothing else picks the override.
+ */
+export async function resolveConnector(c: ConnectorDef, platform: Platform, red: Redactor, deps: ResolveDeps, account?: string): Promise<ResolvedConnector> {
+  const o = account ? c.byAccount?.[account] : undefined;
+  const url = await resolve(o?.urlByPlatform?.[platform] ?? o?.url ?? c.urlByPlatform?.[platform] ?? c.url!, red, deps);
   red.add(url.includes("?") ? url.slice(url.indexOf("?") + 1) : undefined);
-  const headerValue = c.auth.mode === "header" && c.auth.headerValue ? await resolve(c.auth.headerValue, red, deps) : undefined;
+  const hv = c.auth.mode === "header" ? o?.headerValue ?? c.auth.headerValue : undefined;
+  const headerValue = hv ? await resolve(hv, red, deps) : undefined;
   return { def: c, name: c.nameByPlatform?.[platform] ?? c.name, url, headerValue };
 }
 

@@ -439,6 +439,35 @@
           "key": "PATCHRIGHT_MCP_BEARER_TOKEN"
         }
       },
+      "byAccount": {
+        "main": {
+          "headerValue": {
+            "type": "envFile",
+            "paths": [
+              "C:/Users/Trent/AppData/Local/HELM/patchright-mcp/production/secrets/connector.env"
+            ],
+            "key": "PATCHRIGHT_MCP_CALLER_TOKEN_MAIN"
+          }
+        },
+        "trentfromrid": {
+          "headerValue": {
+            "type": "envFile",
+            "paths": [
+              "C:/Users/Trent/AppData/Local/HELM/patchright-mcp/production/secrets/connector.env"
+            ],
+            "key": "PATCHRIGHT_MCP_CALLER_TOKEN_TRENTFROMRID"
+          }
+        },
+        "ulostthegamers": {
+          "headerValue": {
+            "type": "envFile",
+            "paths": [
+              "C:/Users/Trent/AppData/Local/HELM/patchright-mcp/production/secrets/connector.env"
+            ],
+            "key": "PATCHRIGHT_MCP_CALLER_TOKEN_ULOSTTHEGAMERS"
+          }
+        }
+      },
       "platforms": [
         "claude",
         "chatgpt",

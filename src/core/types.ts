@@ -56,6 +56,14 @@ export interface GoogleOAuthDef {
   health?: { url: string; contains?: string; waitSeconds?: number; expectRenewedAt?: boolean; publicUrl?: string };
 }
 
+/** ACCT-C16: what one account may override for a connector. Secrets stay references (Source), never values. */
+export interface AccountOverride {
+  url?: Source;
+  urlByPlatform?: Partial<Record<Platform, Source>>;
+  /** Replaces auth.headerValue (header auth only). */
+  headerValue?: Source;
+}
+
 export interface ConnectorDef {
   id: string;
   name: string;
@@ -82,6 +90,12 @@ export interface ConnectorDef {
     oauthLogin?: { vaultLabel: string };
   };
   platforms: Platform[];
+  /**
+   * ACCT-C16: per-account overrides, keyed by a registry/accounts.json id. Each Claude account can register the same
+   * connector with its own credential, so the connector's server can tell which account is calling. A field given here
+   * replaces the connector's own for that account only; anything not given falls back to the connector's own value.
+   */
+  byAccount?: Record<string, AccountOverride>;
   /** GitHub repo that holds this connector's code ("owner/name"). Lets `cc audit --google` match a repo to the entry that covers it. */
   repo?: string;
   /** Present when this connector's server holds a Google OAuth grant that `cc reauth` must keep alive. */

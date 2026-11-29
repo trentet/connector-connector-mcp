@@ -935,3 +935,26 @@ requirements:
     A platform flow that performs email or Google login must still refuse a username method that does not match.
   files: [src/core/accountRegistry.ts]
   decision: {quote: "Do it all", at: '2026-11-25', source: owner correction issue 110, from: REQ-U018}
+- id: REQ-U020
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-11-29'
+  source: 'owner message in the HELM rules channel, 2026-11-29 10:32 UTC (message cmsg_01M4NPL8RJUgvzRcDxinHGHCMb2tWoBsCL85d96jgfQQTa)'
+  quotes:
+  - "we have three accounts, which means that what account you log into depends upon what one you are using"
+  implemented_by: [ACCT-C16]
+- id: ACCT-C16
+  kind: derived
+  status: decided
+  title: Each account registers a connector with its own credential
+  text: >-
+    A registry entry may carry byAccount, keyed by a registry/accounts.json id, giving that account its own url,
+    urlByPlatform or headerValue (header auth only). Each is a secret reference (Source), never a value, and is redacted
+    like any other. resolveConnector takes the run's account (the one ACCT-001 chose) and uses that account's override
+    field by field, falling back to the connector's own value for anything the override does not give; nothing else
+    selects an override. This lets a connector's server tell which Claude account is calling (patchright-mcp ACCT-P25)
+    without any connector-specific code in src/. The registry refuses a malformed account id, an unknown field or
+    platform, a non-source value, and a headerValue on an entry without header auth.
+  files: [src/core/runner.ts, src/core/registry.ts, src/core/types.ts]
+  decision: {quote: "what account you log into depends upon what one you are using", at: '2026-11-29', source: owner message cmsg_01M4NPL8RJUgvzRcDxinHGHCMb2tWoBsCL85d96jgfQQTa, from: REQ-U020}
