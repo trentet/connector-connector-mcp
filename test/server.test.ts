@@ -17,7 +17,7 @@ beforeAll(async () => {
     token: TOKEN, registryPath: "registry/connectors.json", allowedHosts: ["localhost", "127.0.0.1"],
     runFn: async (_reg, req) => { seen.push(req); return { ok: true, items: [{ connector: req.connectors[0] ?? "*", platform: req.platforms[0], op: req.op, status: "dry-run", detail: "stub" }] }; },
     reauthFn: async (_reg, req) => { seenReauth.push(req); return { ok: true, items: req.connectors.map((c) => ({ connector: c, status: "dry-run" as const, detail: "stub" })) }; },
-    signinFn: async (account, waitMs) => { seenSignin.push({ account, waitMs }); return { status: "signed-in", account: account ?? "main", email: "invented@example.test", confirmed: true }; },
+    signinFn: async (account, waitMs) => { seenSignin.push({ account, waitMs }); return { status: "signed-in", account: account ?? "trenterrolthomas", email: "invented@example.test", confirmed: true }; },
   });
   const srv = app.listen(0, "127.0.0.1");
   await new Promise((r) => srv.once("listening", r));
@@ -31,11 +31,11 @@ const parse = async (r: Response) => { const t = await r.text(); const m = /data
 const init = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "t", version: "0" } } };
 
 describe("http front door", () => {
-  it("ACCT-C09: cc_run and cc_signin describe the account as required, never as defaulting to the server's account", async () => {
+  it("ACCT-C09 ACCT-C17: cc_run and cc_signin describe the account as required, and say there is no default account", async () => {
     const r = await parse(await rpc({ jsonrpc: "2.0", id: 9, method: "tools/list" }, { "x-api-key": TOKEN }));
     for (const name of ["cc_run", "cc_signin"]) {
       const d = r.result.tools.find((t: { name: string }) => t.name === name).inputSchema.properties.account.description as string;
-      expect(d).toMatch(/^Account id from cc_list_accounts.*Required: without it .* refused \(ACCOUNT_NOT_AUTHORIZED\); the server's default account is never used/);
+      expect(d).toMatch(/^Account id from cc_list_accounts.*Required: without it .* refused \(ACCOUNT_NOT_AUTHORIZED\); there is no default account/);
       expect(d).not.toMatch(/Default: the server's default account/);
     }
   });
@@ -81,8 +81,10 @@ describe("http front door", () => {
     const bad = await parse(await rpc({ jsonrpc: "2.0", id: 32, method: "tools/call", params: { name: "cc_signin", arguments: { account: "second-acct", password: "pw-evil" } } }, { "x-api-key": TOKEN }));
     expect(JSON.stringify(bad)).toContain("unknown argument(s): password");
     const list = await parse(await rpc({ jsonrpc: "2.0", id: 33, method: "tools/call", params: { name: "cc_list_accounts", arguments: {} } }, { "x-api-key": TOKEN }));
-    const rows = JSON.parse(list.result.content[0].text) as { id: string; default: boolean }[];
-    expect(rows.filter((x) => x.default)).toHaveLength(1);
+    const rows = JSON.parse(list.result.content[0].text) as Record<string, unknown>[];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.filter((x) => "default" in x)).toEqual([]); // ACCT-C17: no account is the default
+
   });
   it("cc_reauth reaches the shared renewal with registry ids only; smuggled fields are rejected", async () => {
     const ok = await parse(await rpc({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "cc_reauth", arguments: { connectors: ["helm-audio-mcp"], dry_run: true } } }, { "x-api-key": TOKEN }));

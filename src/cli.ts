@@ -75,8 +75,8 @@ export function parseFlags(args: string[]): ParsedFlags | { error: string } {
 }
 
 const THREADS_USAGE = "usage: cc threads --account <id> [--json]";
-/** `cc threads` arguments (issue #81). --account is required (ACCT-C07): the default account and CC_ACCOUNT never choose one; anything unknown is an error and nothing is opened. */
-export function parseThreadsArgs(rest: string[], accounts: Accounts, env: NodeJS.ProcessEnv = process.env): { account: AccountDef; json: boolean } | { error: string } {
+/** `cc threads` arguments (issue #81). --account is required (ACCT-C07, ACCT-C17): there is no default account and CC_ACCOUNT never chooses one; anything unknown is an error and nothing is opened. */
+export function parseThreadsArgs(rest: string[], accounts: Accounts): { account: AccountDef; json: boolean } | { error: string } {
   let id: string | undefined, json = false;
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
@@ -84,7 +84,7 @@ export function parseThreadsArgs(rest: string[], accounts: Accounts, env: NodeJS
     else if (a === "--account") { const v = rest[++i]; if (!v || v.startsWith("--")) return { error: `${THREADS_USAGE}\n--account needs an account id (see \`cc accounts\`)` }; id = v; }
     else return { error: `${THREADS_USAGE}\nunknown argument: ${a}` };
   }
-  try { return { account: pickAccount(accounts, id, env, "explicit"), json }; } catch (e) { return { error: `${THREADS_USAGE}\n${(e as Error).message}` }; }
+  try { return { account: pickAccount(accounts, id), json }; } catch (e) { return { error: `${THREADS_USAGE}\n${(e as Error).message}` }; }
 }
 
 export async function main(argv: string[]): Promise<number> {
@@ -140,7 +140,7 @@ export async function main(argv: string[]): Promise<number> {
     try {
       const { runSettings, settingsLogFile } = await import("./core/settings.js");
       const { claudeSettingsDriver, loadSettingsSpec, BlockedError } = await import("./adapters/claudeSettings.js");
-      const acc = pickAccount(loadAccounts(), accountId, process.env, "explicit"); // ACCT-C07
+      const acc = pickAccount(loadAccounts(), accountId); // ACCT-C07
       const spec = loadSettingsSpec();
       const json = args.includes("--json");
       const res = await runSettings(sub, acc, {
@@ -177,7 +177,7 @@ export async function main(argv: string[]): Promise<number> {
   if (args[0] === "accounts") {
     const all = loadAccounts();
     const { masterDir } = await import("./browser/chrome.js");
-    for (const a of all.accounts) console.log(`${(a.id + (a.id === all.default ? " (default)" : "")).padEnd(24)} ${(a.email ?? "-").padEnd(32)} ${a.platforms.join(",").padEnd(20)} ${accountMaster(a, masterDir())}`);
+    for (const a of all.accounts) console.log(`${a.id.padEnd(24)} ${(a.email ?? "-").padEnd(32)} ${a.platforms.join(",").padEnd(20)} ${accountMaster(a, masterDir())}`);
     return 0;
   }
   if (args[0] === "browser") {
@@ -186,7 +186,7 @@ export async function main(argv: string[]): Promise<number> {
     try {
       const { masterDir } = await import("./browser/chrome.js");
       const all = loadAccounts();
-      const acc = pickAccount(all, flag("--account"), process.env, "explicit");
+      const acc = pickAccount(all, flag("--account"));
       const master = accountMaster(acc, masterDir());
       if (sub === "signin") {
         const { signInAccount } = await import("./browser/signin.js");

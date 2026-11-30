@@ -958,3 +958,27 @@ requirements:
     platform, a non-source value, and a headerValue on an entry without header auth.
   files: [src/core/runner.ts, src/core/registry.ts, src/core/types.ts]
   decision: {quote: "what account you log into depends upon what one you are using", at: '2026-11-29', source: owner message cmsg_01M4NPL8RJUgvzRcDxinHGHCMb2tWoBsCL85d96jgfQQTa, from: REQ-U020}
+- id: REQ-U021
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-11-29'
+  source: 'owner message in the HELM rules channel, 2026-11-29 11:08 UTC (message cmsg_01M4NPL8RJUgvzRcDxinHGHC3JCaXkCFyHXd9vS5yX421U)'
+  quotes:
+  - "There is no such thing as main for accounts"
+  implemented_by: [ACCT-C17]
+- id: ACCT-C17
+  kind: derived
+  status: decided
+  title: Accounts are equal and named by their handles from HELM's handles file
+  text: >-
+    No account is the default or the original one. registry/accounts.json has no default field, and every account
+    names its own master folder (none uses the base browser-master folder itself). An account id is the account's own
+    handle: a rank (main, primary, secondary, default, master, owner) or a number (account-1, acct2) is refused, and
+    every id must be a handle listed in HELM's one handles file (HELM_ACCOUNTS_FILE, else
+    D:\GDrive\HELM\ACCOUNTS\accounts.json on Windows, else ~/.helm/accounts.json; format {"accounts":[{"handle":...}]}).
+    A missing, unreadable, malformed or empty handles file, or a missing accounts file, refuses and names the path;
+    nothing falls back to a default account. pickAccount takes only the account named in the call (CC_ACCOUNT never
+    chooses one), and every run result is tagged with its account.
+  files: [src/core/accounts.ts, src/core/runner.ts, src/cli.ts, src/server/app.ts, registry/accounts.json, registry/connectors.json]
+  decision: {quote: "There is no such thing as main for accounts", at: '2026-11-29', source: owner message cmsg_01M4NPL8RJUgvzRcDxinHGHC3JCaXkCFyHXd9vS5yX421U, from: REQ-U021}

@@ -14,7 +14,7 @@ import type { BrowserSession } from "../src/browser/chrome.js";
 import { loadRegistry } from "../src/core/registry.js";
 import { run } from "../src/core/runner.js";
 import type { RunRequest, RunResult } from "../src/core/types.js";
-import { registryFixture, signedInAsMain } from "./fixtures.js";
+import { registryFixture, signedInAsAccount } from "./fixtures.js";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // This file's run locks live in their own temp dir, so other test files running in parallel never hold them.
@@ -117,8 +117,8 @@ describe("a job's status follows the work, not the browser cleanup (REQ-D008)", 
       probe: async () => ({ status: "ok" }), list: async () => ({ names: [] }), add: async () => ({ status: "ok" }), remove: async () => ({ status: "ok" }), verify: async () => ({ status: "ok" }),
       update: async (ctx) => { await ctx.session(); throw new Error("grok-login failed: exact reason"); },
     };
-    const { job } = enqueueRun({ op: "update", connectors: [id], platforms: ["grok"], account: "main" }, () =>
-      run(reg, { op: "update", connectors: [id], platforms: ["grok"], account: "main" }, { readIdentity: signedInAsMain, deps, adapters: { grok: failing }, sessionFactory }), { cleanupMs: 60_000 });
+    const { job } = enqueueRun({ op: "update", connectors: [id], platforms: ["grok"], account: "trenterrolthomas" }, () =>
+      run(reg, { op: "update", connectors: [id], platforms: ["grok"], account: "trenterrolthomas" }, { readIdentity: signedInAsAccount, deps, adapters: { grok: failing }, sessionFactory }), { cleanupMs: 60_000 });
     await sleep(50);
     const mid = getRunJob(job.id)!;
     expect(closeStarted).toBe(true);

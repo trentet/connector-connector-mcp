@@ -1,0 +1,8 @@
+{
+  "_note": "Test copy of HELM's handles file (HELM_ACCOUNTS_FILE, set in vitest.config.ts). Handles only; the fingerprints are invented.",
+  "accounts": [
+    { "handle": "trenterrolthomas", "fingerprints": ["0000000000000000000000000000000000000000000000000000000000000001"] },
+    { "handle": "trentfromrid", "fingerprints": ["0000000000000000000000000000000000000000000000000000000000000002"] },
+    { "handle": "ulostthegamers", "fingerprints": ["0000000000000000000000000000000000000000000000000000000000000003"] }
+  ]
+}

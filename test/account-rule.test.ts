@@ -24,9 +24,8 @@ const B = "second@example.test";
 
 const accounts = (n: number): Accounts => ({
   version: 1,
-  default: "main",
   accounts: [
-    { id: "main", email: A, platforms: ["claude"], signIn: { google: { vaultLabel: "Google main" } } },
+    { id: "first-acct", email: A, platforms: ["claude"], master: "m-first", signIn: { google: { vaultLabel: "Google first" } } },
     ...(n > 1 ? [{ id: "second-acct", email: B, platforms: ["claude"], master: "m-second", signIn: { google: { vaultLabel: "Google second" } } }] : []),
     { id: "nosignin", platforms: ["claude"], master: "m-nosignin" },
   ],
@@ -61,13 +60,16 @@ describe("ACCT-003 the signed-in account must be exactly the specified one", () 
 });
 
 describe("ACCT-001 ACCT-C01 cc_signin / cc browser: the account is the one named in the call, nothing else", () => {
-  it("no --account: refused even with a default, CC_ACCOUNT and only one account that can sign in", async () => {
-    await refused(() => pickAccount(accounts(2), undefined, { CC_ACCOUNT: "second-acct" }, "explicit"));
-    await refused(() => pickAccount(accounts(1), undefined, { CC_ACCOUNT: "main" }, "explicit"));
+  it("no --account: refused even with CC_ACCOUNT set and only one account that can sign in", async () => {
+    process.env.CC_ACCOUNT = "second-acct";
+    try {
+      await refused(() => pickAccount(accounts(2), undefined));
+      await refused(() => pickAccount(accounts(1), undefined));
+    } finally { delete process.env.CC_ACCOUNT; }
   });
   it("a named account is that account; unknown ids still fail", () => {
-    expect(pickAccount(accounts(2), "second-acct", {}, "explicit").id).toBe("second-acct");
-    expect(() => pickAccount(accounts(2), "nope", {}, "explicit")).toThrow(/unknown account/);
+    expect(pickAccount(accounts(2), "second-acct").id).toBe("second-acct");
+    expect(() => pickAccount(accounts(2), "nope")).toThrow(/unknown account/);
   });
   it("the named account must carry its email; an owner registry entry must agree; tampered refuses", async () => {
     const all = accounts(2);
@@ -132,7 +134,7 @@ describe("ACCT-C07 cc threads / cc settings: the named account is verified signe
   });
   it("cc threads with a session signed in as another account reads nothing and reports the refusal", async () => {
     const f = fake();
-    const rep = await runThreads({ open: () => openVerifiedSession("claude", A, f.open, async () => B), account: "main" });
+    const rep = await runThreads({ open: () => openVerifiedSession("claude", A, f.open, async () => B), account: "first-acct" });
     expect(rep.ok).toBe(false);
     expect(JSON.stringify(rep)).toContain("ACCOUNT_MISMATCH");
     expect(f.h.closed).toBe(1);
@@ -158,13 +160,13 @@ describe("ACCT-C05 cc_run: the run's account is required and each session's sign
   });
   it("signed in as the run's account: allowed", async () => {
     const { h, opts } = harness(A);
-    const r = await run(demo, req("main"), opts);
+    const r = await run(demo, req("first-acct"), opts);
     expect(r.ok).toBe(true);
     expect(h).toMatchObject({ opened: 1, read: 1, acted: 1 });
   });
   it("signed in as another account: refused, session closed, the adapter never acts", async () => {
     const { h, opts } = harness(B);
-    const r = await run(demo, req("main"), opts);
+    const r = await run(demo, req("first-acct"), opts);
     expect(r.ok).toBe(false);
     expect(r.items[0]!.detail).toMatch(/ACCOUNT_MISMATCH: /);
     expect(h.acted).toBe(0);
@@ -173,12 +175,12 @@ describe("ACCT-C05 cc_run: the run's account is required and each session's sign
   it("signed-in account unknown (no reader, unreadable, or the reader failed): refused", async () => {
     for (const seen of [undefined, ""]) {
       const { h, opts } = harness(seen);
-      const r = await run(demo, req("main"), opts);
+      const r = await run(demo, req("first-acct"), opts);
       expect(r.items[0]!.detail).toMatch(/ACCOUNT_NOT_AUTHORIZED: /);
       expect(h.acted).toBe(0);
     }
     const { h, opts } = harness(A);
-    const r = await run(demo, req("main"), { ...opts, readIdentity: async () => { throw new Error("page crashed"); } });
+    const r = await run(demo, req("first-acct"), { ...opts, readIdentity: async () => { throw new Error("page crashed"); } });
     expect(r.items[0]!.detail).toMatch(/ACCOUNT_NOT_AUTHORIZED: /);
     expect(h.acted).toBe(0);
   });
@@ -236,12 +238,12 @@ describe("ACCT-C10 grok.com: the signed-in email and its login method are read, 
   });
   it("cc_run: a session signed in with another login method than the owner recorded is refused and nothing acts (ACCT-C11)", async () => {
     const reg: Registry = { version: 1, connectors: [{ id: "demo", name: "Demo", url: { type: "literal", value: "https://demo.example.test/mcp" }, auth: { mode: "none" }, platforms: ["claude"] }] };
-    const accts = { version: 1, default: "main", accounts: [{ id: "main", email: A, platforms: ["claude"], loginProvider: { claude: "google" } }] } as unknown as Accounts;
+    const accts = { version: 1, accounts: [{ id: "first-acct", master: "m-first", email: A, platforms: ["claude"], loginProvider: { claude: "google" } }] } as unknown as Accounts;
     const go = async (seen: unknown) => {
       let acted = 0;
       const fake = { close: async () => {}, touched: new Set<string>() } as unknown as BrowserSession;
       const adapter: PlatformAdapter = { platform: "claude", list: async () => ({ names: [] }), add: async () => ({ status: "ok" }), remove: async () => ({ status: "ok" }), update: async () => ({ status: "ok" }), verify: async (ctx) => { await ctx.session(); acted++; return { status: "ok" }; }, probe: async () => ({ status: "ok" }) };
-      const r = await run(reg, { op: "verify", connectors: ["demo"], platforms: ["claude"], account: "main" }, { accounts: accts, adapters: { claude: adapter }, sessionFactory: async () => fake, readIdentity: async () => seen as never, lookup: async (svc) => (svc === "claude.ai" ? authorized("claude.ai", A, "google") : { status: "none", service: svc }) });
+      const r = await run(reg, { op: "verify", connectors: ["demo"], platforms: ["claude"], account: "first-acct" }, { accounts: accts, adapters: { claude: adapter }, sessionFactory: async () => fake, readIdentity: async () => seen as never, lookup: async (svc) => (svc === "claude.ai" ? authorized("claude.ai", A, "google") : { status: "none", service: svc }) });
       return { detail: r.items[0]!.detail ?? "", acted };
     };
     expect((await go({ email: A, provider: "google" })).acted).toBe(1);
@@ -262,7 +264,7 @@ describe("ACCT-C10 grok.com: the signed-in email and its login method are read, 
     expect(await openVerifiedSession("grok", { email: A, provider: "x" }, async () => s, async () => ({ email: A, provider: "x" }))).toBe(s);
   });
   it("accounts.json: loginProvider names a platform and a known login method", () => {
-    const base = { version: 1, default: "main", accounts: [{ id: "main", email: A, platforms: ["grok"] }] };
+    const base = { version: 1, accounts: [{ id: "first-acct", master: "m-first", email: A, platforms: ["grok"] }] };
     const withLp = (lp: unknown) => ({ ...base, accounts: [{ ...base.accounts[0], loginProvider: lp }] });
     expect(validateAccounts(withLp({ grok: "x" }))).toEqual([]);
     expect(validateAccounts(withLp({ grok: "twitter" })).join(" ")).toMatch(/loginProvider\.grok/);
@@ -296,12 +298,12 @@ describe("ACCT-C11 ACCT-C12 the expected login method is only the one the owner 
   });
   it("cc_run: an older entry without a method verifies the email only; a recorded method must be the session's", async () => {
     const regy: Registry = { version: 1, connectors: [{ id: "demo", name: "Demo", url: { type: "literal", value: "https://demo.example.test/mcp" }, auth: { mode: "none" }, platforms: ["claude"] }] };
-    const accts = { version: 1, default: "main", accounts: [{ id: "main", email: A, platforms: ["claude"] }] } as unknown as Accounts;
+    const accts = { version: 1, accounts: [{ id: "first-acct", master: "m-first", email: A, platforms: ["claude"] }] } as unknown as Accounts;
     const go = async (lookup: Lookup, seen: unknown) => {
       let acted = 0;
       const fake = { close: async () => {}, touched: new Set<string>() } as unknown as BrowserSession;
       const adapter: PlatformAdapter = { platform: "claude", list: async () => ({ names: [] }), add: async () => ({ status: "ok" }), remove: async () => ({ status: "ok" }), update: async () => ({ status: "ok" }), verify: async (ctx) => { await ctx.session(); acted++; return { status: "ok" }; }, probe: async () => ({ status: "ok" }) };
-      const r = await run(regy, { op: "verify", connectors: ["demo"], platforms: ["claude"], account: "main" }, { accounts: accts, adapters: { claude: adapter }, sessionFactory: async () => fake, readIdentity: async () => seen as never, lookup: async () => lookup });
+      const r = await run(regy, { op: "verify", connectors: ["demo"], platforms: ["claude"], account: "first-acct" }, { accounts: accts, adapters: { claude: adapter }, sessionFactory: async () => fake, readIdentity: async () => seen as never, lookup: async () => lookup });
       return { detail: r.items[0]!.detail ?? "", acted };
     };
     expect((await go({ status: "incomplete", service: "claude.ai", account: A, reason: "x" }, { email: A, provider: "email" })).acted).toBe(1);
@@ -342,7 +344,7 @@ describe("ACCT-C04 registry entries are verified against vault-mcp's key", () =>
     const src = (items: RegistryItem[]) => ({ listItems: async () => items, publicKeyPem: async () => pem });
     expect((await lookupAccount("WWW.Grok.com", src([entry("grok.com", A)]))).status).toBe("authorized");
     expect((await lookupAccount("grok.com", src([entry("grok.com", A), entry("grok.com", B)]))).status).toBe("tampered");
-    expect((await lookupAccount("grok.com", src([entry("cc-signin:main", A)]))).status).toBe("none");
+    expect((await lookupAccount("grok.com", src([entry("cc-signin:first-acct", A)]))).status).toBe("none");
     expect((await lookupAccount("grok.com", { listItems: async () => { throw new Error("down"); }, publicKeyPem: async () => pem })).status).toBe("unavailable");
   });
 });
@@ -503,12 +505,12 @@ describe("ACCT-C13 the expected login method comes from the matching vault login
 
   it("cc_run takes the vault login method when the registry has none, and refuses a Google session", async () => {
     const regy: Registry = { version: 1, connectors: [{ id: "demo", name: "Demo", url: { type: "literal", value: "https://demo.example.test/mcp" }, auth: { mode: "none" }, platforms: ["grok"] }] };
-    const accts = { version: 1, default: "main", accounts: [{ id: "main", email: A, platforms: ["grok"] }] } as unknown as Accounts;
+    const accts = { version: 1, accounts: [{ id: "first-acct", master: "m-first", email: A, platforms: ["grok"] }] } as unknown as Accounts;
     const go = async (seen: unknown) => {
       let acted = 0;
       const fake = { close: async () => {}, touched: new Set<string>() } as unknown as BrowserSession;
       const adapter: PlatformAdapter = { platform: "grok", list: async () => ({ names: [] }), add: async () => ({ status: "ok" }), remove: async () => ({ status: "ok" }), update: async () => ({ status: "ok" }), verify: async (ctx) => { await ctx.session(); acted++; return { status: "ok" }; }, probe: async () => ({ status: "ok" }) };
-      const r = await run(regy, { op: "verify", connectors: ["demo"], platforms: ["grok"], account: "main" }, { accounts: accts, adapters: { grok: adapter }, sessionFactory: async () => fake, readIdentity: async () => seen as never, lookup: async () => ({ status: "none", service: "grok.com" }), listVaultLogins: async () => [{ label: "Grok (grok.com email login)", method: "email" }] });
+      const r = await run(regy, { op: "verify", connectors: ["demo"], platforms: ["grok"], account: "first-acct" }, { accounts: accts, adapters: { grok: adapter }, sessionFactory: async () => fake, readIdentity: async () => seen as never, lookup: async () => ({ status: "none", service: "grok.com" }), listVaultLogins: async () => [{ label: "Grok (grok.com email login)", method: "email" }] });
       return { detail: r.items[0]!.detail ?? "", acted };
     };
     expect((await go({ email: A, provider: "email" })).acted).toBe(1);
@@ -521,7 +523,7 @@ describe("ACCT-C13 the expected login method comes from the matching vault login
 
 describe("ACCT-C14 signed-out sessions may sign in with the vault login, then are re-verified", () => {
   const demo: Registry = { version: 1, connectors: [{ id: "demo", name: "Demo", url: { type: "literal", value: "https://demo.example.test/mcp" }, auth: { mode: "none" }, platforms: ["grok"] }] };
-  const accts = { version: 1, default: "main", accounts: [{ id: "main", email: A, platforms: ["grok"], loginProvider: { grok: "email" } }] } as unknown as Accounts;
+  const accts = { version: 1, accounts: [{ id: "first-acct", master: "m-first", email: A, platforms: ["grok"], loginProvider: { grok: "email" } }] } as unknown as Accounts;
   const vault = async () => [{ label: "Grok (grok.com email login)", method: "email" }];
   const go = async (reads: unknown[], ensure?: () => Promise<void>) => {
     const h = { opened: 0, closed: 0, acted: 0, read: 0, ensure: 0 };
@@ -537,7 +539,7 @@ describe("ACCT-C14 signed-out sessions may sign in with the vault login, then ar
       ...(ensure ? { ensureSignedIn: async () => { h.ensure++; await ensure(); } } : {}),
     };
     let i = 0;
-    const r = await run(demo, { op: "verify", connectors: ["demo"], platforms: ["grok"], account: "main" }, {
+    const r = await run(demo, { op: "verify", connectors: ["demo"], platforms: ["grok"], account: "first-acct" }, {
       accounts: accts,
       adapters: { grok: adapter },
       sessionFactory: async () => { h.opened++; return fake; },

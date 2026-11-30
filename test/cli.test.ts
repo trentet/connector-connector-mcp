@@ -36,21 +36,22 @@ describe("cli reauth --only-if-older-than", () => {
 });
 
 describe("cli threads --account (issue #81)", () => {
-  const accts = { version: 1, default: "main", accounts: [
-    { id: "main", platforms: ["claude"] },
+  const accts = { version: 1, accounts: [
+    { id: "first-acct", platforms: ["claude"], master: "browser-master-first" },
     { id: "third", platforms: ["claude"], master: "browser-master-third" },
   ] } as unknown as Accounts;
-  it("no --account reads the default account; --account picks another; --json is kept", () => {
-    // ACCT-C07: no --account is refused; the default and CC_ACCOUNT never choose the account.
-    expect(parseThreadsArgs([], accts, {})).toEqual({ error: expect.stringMatching(/ACCOUNT_NOT_AUTHORIZED: /) });
-    expect(parseThreadsArgs(["--account", "third", "--json"], accts, {})).toMatchObject({ account: { id: "third" }, json: true });
-    expect(parseThreadsArgs([], accts, { CC_ACCOUNT: "third" })).toEqual({ error: expect.stringMatching(/ACCOUNT_NOT_AUTHORIZED: /) });
+  it("no --account is refused; --account picks the account; --json is kept", () => {
+    // ACCT-C07 ACCT-C17: there is no default account, and CC_ACCOUNT never chooses one.
+    expect(parseThreadsArgs([], accts)).toEqual({ error: expect.stringMatching(/ACCOUNT_NOT_AUTHORIZED: /) });
+    expect(parseThreadsArgs(["--account", "third", "--json"], accts)).toMatchObject({ account: { id: "third" }, json: true });
+    process.env.CC_ACCOUNT = "third";
+    try { expect(parseThreadsArgs([], accts)).toEqual({ error: expect.stringMatching(/ACCOUNT_NOT_AUTHORIZED: /) }); } finally { delete process.env.CC_ACCOUNT; }
   });
   it("an unknown account, a missing value or a stray argument is an error and opens nothing", () => {
-    expect(parseThreadsArgs(["--account", "nobody"], accts, {})).toHaveProperty("error");
-    expect(parseThreadsArgs(["--account"], accts, {})).toHaveProperty("error");
-    expect(parseThreadsArgs(["--account", "--json"], accts, {})).toHaveProperty("error");
-    expect(parseThreadsArgs(["--acount", "third"], accts, {})).toHaveProperty("error");
-    expect(parseThreadsArgs(["third"], accts, {})).toHaveProperty("error");
+    expect(parseThreadsArgs(["--account", "nobody"], accts)).toHaveProperty("error");
+    expect(parseThreadsArgs(["--account"], accts)).toHaveProperty("error");
+    expect(parseThreadsArgs(["--account", "--json"], accts)).toHaveProperty("error");
+    expect(parseThreadsArgs(["--acount", "third"], accts)).toHaveProperty("error");
+    expect(parseThreadsArgs(["third"], accts)).toHaveProperty("error");
   });
 });
