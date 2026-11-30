@@ -58,12 +58,12 @@ const runInput = z.object({
   include_test: z.boolean().default(false).describe('With connectors ["*"], also include tier "test" connectors. Test connectors are on-demand: name them explicitly to add/remove one.'),
   dry_run: z.boolean().default(false).describe("Resolve and validate everything without touching any platform."),
   if_existing: z.enum(["skip", "update", "fail"]).optional(),
-  account: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).optional().describe("Account id from cc_list_accounts (each has its own signed-in browser). Required: without it the run is refused (ACCOUNT_NOT_AUTHORIZED); the server's default account is never used, and each platform session must show this account signed in."),
+  account: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).optional().describe("Account id from cc_list_accounts (each has its own signed-in browser). Required: without it the run is refused (ACCOUNT_NOT_AUTHORIZED); there is no default account, and each platform session must show this account signed in."),
   job_id: z.string().regex(/^run_[a-f0-9]{16}$/).optional().describe("Job id returned by a previous cc_run. Required when op is status."),
 }).strict();
 
 const signinInput = z.object({
-  account: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).optional().describe("Account id from cc_list_accounts. Required: without it the sign-in is refused (ACCOUNT_NOT_AUTHORIZED); the server's default account is never used."),
+  account: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).optional().describe("Account id from cc_list_accounts. Required: without it the sign-in is refused (ACCOUNT_NOT_AUTHORIZED); there is no default account."),
   wait_for_vault_minutes: z.number().finite().min(0).max(30).default(0).describe("When the account's vault entry is missing, wait this long for it to be added (0 = fail at once)."),
 }).strict();
 
@@ -93,8 +93,9 @@ export function unknownArgs(body: unknown): string[] | undefined {
 export async function defaultSigninFn(accountsPath: string | undefined, id: string | undefined, waitMs: number) {
   const { pickAccount, accountMaster } = await import("../core/accounts.js");
   const { assertSignInAccount } = await import("../core/accountChoice.js");
-  const all = loadAccounts(accountsPath);
-  const acc = pickAccount(all, id, process.env, "explicit");
+  // ACCT-001: no name is refused before any file, browser or vault is read.
+  const all = id === undefined ? { version: 1 as const, accounts: [] } : loadAccounts(accountsPath);
+  const acc = pickAccount(all, id);
   await assertSignInAccount(acc);
   const { masterDir } = await import("../browser/chrome.js");
   const { signInAccount } = await import("../browser/signin.js");
@@ -149,10 +150,10 @@ export function buildMcpServer(opts: AppOptions): McpServer {
   );
   server.registerTool(
     "cc_list_accounts",
-    { description: "List the accounts cc works in (id, email, platforms, which is the default). Each account has its own signed-in browser; pass its id as `account` to cc_run.", inputSchema: {} },
+    { description: "List the accounts cc works in (id, email, platforms). No account is the default. Each account has its own signed-in browser; pass its id as `account` to cc_run.", inputSchema: {} },
     async () => {
       const all = loadAccounts(opts.accountsPath);
-      const rows = all.accounts.map((x: AccountDef) => ({ id: x.id, email: x.email, platforms: x.platforms, default: x.id === all.default, googleSignIn: !!x.signIn?.google }));
+      const rows = all.accounts.map((x: AccountDef) => ({ id: x.id, email: x.email, platforms: x.platforms, googleSignIn: !!x.signIn?.google }));
       return { content: [{ type: "text", text: JSON.stringify(rows, null, 2) }] };
     },
   );

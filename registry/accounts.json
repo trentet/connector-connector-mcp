@@ -1,18 +1,18 @@
 {
-  "_note": "The platform accounts cc works in. Each account has its own cold master browser profile (signed in once, then kept fresh), so connectors on one account are never touched by a run for another. `master` is a folder name next to the default master (CC_BROWSER_MASTER, else <helm base>/browser-master); the account without `master` uses the default itself. `signIn.google.vaultLabel` names the vault entry (username = the account's email, password = its Google password) that `cc browser signin` uses to sign the account in to claude.ai with Google. References only: no password or cookie is ever stored here. Optional `settings.projects[] { name, instructions: { type: \"file\", path } }` is what `cc settings apply|verify --account <id>` keeps on claude.ai (CLAUDE.md rule 9): the project with exactly that name, holding the text of that file; the text itself never goes in this file.",
+  "_note": "The platform accounts cc works in. Each account has its own cold master browser profile (signed in once, then kept fresh), so connectors on one account are never touched by a run for another. `master` is the account's own folder name next to the base master folder (CC_BROWSER_MASTER, else <helm base>/browser-master); every account has one and none uses the base folder itself. There is no default account: each id is the account's own handle and must be listed in HELM's handles file (HELM_ACCOUNTS_FILE; ACCT-C17). `signIn.google.vaultLabel` names the vault entry (username = the account's email, password = its Google password) that `cc browser signin` uses to sign the account in to claude.ai with Google. References only: no password or cookie is ever stored here. Optional `settings.projects[] { name, instructions: { type: \"file\", path } }` is what `cc settings apply|verify --account <id>` keeps on claude.ai (CLAUDE.md rule 9): the project with exactly that name, holding the text of that file; the text itself never goes in this file.",
   "version": 1,
-  "default": "main",
   "accounts": [
     {
-      "id": "main",
-      "description": "The original account: claude.ai, ChatGPT and Grok",
+      "id": "trenterrolthomas",
+      "description": "claude.ai, ChatGPT and Grok",
       "email": "trenterrolthomas@gmail.com",
       "platforms": ["claude", "chatgpt", "grok"],
+      "master": "browser-master-trenterrolthomas",
       "signIn": { "google": { "vaultLabel": "Google Account (trenterrolthomas@gmail.com)" } }
     },
     {
       "id": "trentfromrid",
-      "description": "Second claude.ai account (added 2026-10-19)",
+      "description": "claude.ai (added 2026-10-19)",
       "email": "trentfromrid@gmail.com",
       "platforms": ["claude"],
       "master": "browser-master-trentfromrid",
