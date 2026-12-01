@@ -38,7 +38,7 @@ describe("runner list/probe", () => {
     let listCalls = 0, closed = 0;
     const adapter: PlatformAdapter = { platform: "claude", list: async () => { listCalls++; return { names: ["a", "b"] }; }, add: async () => ({ status: "ok" }), remove: async () => ({ status: "ok" }), update: async () => ({ status: "ok" }), verify: async () => ({ status: "ok" }), probe: async () => ({ status: "ok" }) };
     const reg = loadRegistry("registry/connectors.json");
-    const res = await run(reg, { account: "main", op: "list", connectors: ["*"], platforms: ["claude"] }, { readIdentity: signedInAsMain, adapters: { claude: adapter }, sessionFactory: async () => ({ close: async () => { closed++; } }) as never });
+    const res = await run(reg, { account: "trenterrolthomas", op: "list", connectors: ["*"], platforms: ["claude"] }, { readIdentity: signedInAsMain, adapters: { claude: adapter }, sessionFactory: async () => ({ close: async () => { closed++; } }) as never });
     expect(listCalls).toBe(1);
     expect(res.items).toHaveLength(1);
     expect(res.items[0].detail).toBe("a, b");
@@ -50,7 +50,7 @@ describe("runner list/probe", () => {
     const reg = loadRegistry("registry/connectors.json");
     const env = { HELM_X: "x" };
     void env;
-    const res = await run(reg, { account: "main", op: "verify", connectors: ["helm-drive"], platforms: ["claude"] }, { readIdentity: signedInAsMain, adapters: { claude: adapter }, deps: { env: {}, readFile: () => "https://mcp.trentt.me/mcp?token=abcd1234", vault: async () => undefined } });
+    const res = await run(reg, { account: "trenterrolthomas", op: "verify", connectors: ["helm-drive"], platforms: ["claude"] }, { readIdentity: signedInAsMain, adapters: { claude: adapter }, deps: { env: {}, readFile: () => "https://mcp.trentt.me/mcp?token=abcd1234", vault: async () => undefined } });
     expect(res.ok).toBe(true);
     expect(seen).toBe("HELM Drive Connector");
   });

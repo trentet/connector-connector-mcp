@@ -8,7 +8,7 @@ import { AccountMismatchError, AccountNotAuthorizedError } from "../src/core/acc
 import { seedMaster, verifySeedSource, type SeedAccount } from "../src/browser/seed.js";
 
 const A = "first@example.test", B = "second@example.test";
-const acct = (over: Partial<SeedAccount> = {}): SeedAccount => ({ id: "main", email: A, platforms: ["claude", "chatgpt"], ...over });
+const acct = (over: Partial<SeedAccount> = {}): SeedAccount => ({ id: "trenterrolthomas", email: A, platforms: ["claude", "chatgpt"], ...over });
 const fails = async (p: Promise<unknown>, cls: typeof AccountNotAuthorizedError | typeof AccountMismatchError, code: RegExp) => {
   const e = await p.then(() => undefined, (x) => x);
   expect(e).toBeInstanceOf(cls);
