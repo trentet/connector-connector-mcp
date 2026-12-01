@@ -958,3 +958,44 @@ requirements:
     platform, a non-source value, and a headerValue on an entry without header auth.
   files: [src/core/runner.ts, src/core/registry.ts, src/core/types.ts]
   decision: {quote: "what account you log into depends upon what one you are using", at: '2026-11-29', source: owner message cmsg_01M4NPL8RJUgvzRcDxinHGHCMb2tWoBsCL85d96jgfQQTa, from: REQ-U020}
+- id: REQ-U021
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-11-29'
+  source: 'owner message in the HELM rules channel, 2026-11-29 11:08:34 (message cmsg_01M4NPL8RJUgvzRcDxinHGHC3JCaXkCFyHXd9vS5yX421U)'
+  quotes:
+  - "There is no such thing as main for accounts"
+  implemented_by: [REQ-D020]
+- id: REQ-U022
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-11-30'
+  source: 'owner message in the HELM rules channel, 2026-11-30 22:15:03 UTC (message cmsg_01M4NPL8RJUgvzRcDxinHGHC2UyHbmRSvycNAKhoqYivYx)'
+  quotes:
+  - "It has been repeatedly communicated that we need to be having all connectors usable from any applicable host, such as to have redundancy and ability to execute on multiple different hosts."
+  implemented_by: [REQ-D019]
+- id: REQ-D019
+  kind: derived
+  status: decided
+  title: A connector token reference names the hub host's own folder, expanded on the machine cc runs on
+  text: >-
+    A registry secret reference (envFile paths, fileRegex path) may name an environment variable as %VAR%, which cc
+    expands against the environment of the machine it runs on, so a hub's connector.env is found under that host's own
+    %LOCALAPPDATA%/HELM (helm-host-kit SPEC-standard-install SI-02) and cc can relink a connector from any host it is
+    installed on. An unset variable is refused by name and a literal %VAR% path is never read. The registry names no
+    one user's folder on one machine. helm-install.json describes cc for the standard HELM install
+    (SPEC-standard-install SI-05).
+  files: [src/core/secrets.ts]
+  decision: {quote: "we need to be having all connectors usable from any applicable host", at: '2026-11-30', source: owner message cmsg_01M4NPL8RJUgvzRcDxinHGHC2UyHbmRSvycNAKhoqYivYx, from: REQ-U022}
+- id: REQ-D020
+  kind: derived
+  status: decided
+  title: Accounts are named by their handle; no account is called main
+  text: >-
+    registry/accounts.json and the built-in fallback name the trenterrolthomas account by its handle, never "main",
+    and every per-account key follows the handle (Patchright's caller-token key is
+    PATCHRIGHT_MCP_CALLER_TOKEN_TRENTERROLTHOMAS, matching patchright-mcp).
+  files: [src/core/accounts.ts]
+  decision: {quote: "There is no such thing as main for accounts", at: '2026-11-29', source: owner message cmsg_01M4NPL8RJUgvzRcDxinHGHC3JCaXkCFyHXd9vS5yX421U, from: REQ-U021}

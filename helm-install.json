@@ -1,0 +1,1 @@
+{"build":[["npm","ci"],["npm","run","build"]],"secrets":["CC_MCP_BEARER_TOKEN"],"generate":["CC_MCP_BEARER_TOKEN"],"prerequisites":["cloudflared"],"tasks":["powershell","-NoProfile","-ExecutionPolicy","Bypass","-File","scripts/install-tasks.ps1","-Environment","{env}","-Start"]}
