@@ -36,8 +36,8 @@ describe("cli reauth --only-if-older-than", () => {
 });
 
 describe("cli threads --account (issue #81)", () => {
-  const accts = { version: 1, default: "main", accounts: [
-    { id: "main", platforms: ["claude"] },
+  const accts = { version: 1, default: "trenterrolthomas", accounts: [
+    { id: "trenterrolthomas", platforms: ["claude"] },
     { id: "third", platforms: ["claude"], master: "browser-master-third" },
   ] } as unknown as Accounts;
   it("no --account reads the default account; --account picks another; --json is kept", () => {

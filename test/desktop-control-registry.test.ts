@@ -21,7 +21,7 @@ const hv = (e: Entry) => e.auth?.headerValue;
 
 // The directory every production connector hosted on KNOTTYAI-PC names its token under (a copy on the host cc runs on:
 // secrets.ts reads local files only).
-const HELM_BASE = "C:/Users/Trent/AppData/Local/HELM";
+const HELM_BASE = "%LOCALAPPDATA%/HELM"; // helm-host-kit SI-02: the hub host's own folder, expanded where cc runs
 
 describe("REQ-D011 the production entry exists and is the production tier", () => {
   it("TC-D011-01 exists once, tier production, Claude only, on the production host name", () => {
@@ -48,7 +48,7 @@ describe("REQ-D011 where cc reads the production token", () => {
   });
   it("TC-D011-05 uses a local drive path only: never a share or network path (cc reads local files only)", () => {
     const p = hv(prod)?.path ?? "";
-    expect(p).toMatch(/^[A-Za-z]:\//);
+    expect(p).toMatch(/^%LOCALAPPDATA%\//);
     expect(p.startsWith("//")).toBe(false);
     expect(p.includes("\\\\")).toBe(false);
   });

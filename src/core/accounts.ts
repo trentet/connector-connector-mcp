@@ -101,7 +101,7 @@ export function validateSettings(s: unknown, w = "settings"): string[] {
 
 /** No accounts file = one default account on every platform (cc's behaviour before accounts existed). */
 export function loadAccounts(file = DEFAULT_ACCOUNTS_PATH()): Accounts {
-  if (!fs.existsSync(file)) return { version: 1, default: "main", accounts: [{ id: "main", platforms: [...PLATFORMS] }] };
+  if (!fs.existsSync(file)) return { version: 1, default: "trenterrolthomas", accounts: [{ id: "trenterrolthomas", platforms: [...PLATFORMS] }] };
   const a = JSON.parse(fs.readFileSync(file, "utf8")) as Accounts;
   const errs = validateAccounts(a);
   if (errs.length) throw new Error(`invalid accounts file ${file}:\n  ${errs.join("\n  ")}`);
