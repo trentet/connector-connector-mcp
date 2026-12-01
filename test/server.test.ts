@@ -17,7 +17,7 @@ beforeAll(async () => {
     token: TOKEN, registryPath: "registry/connectors.json", allowedHosts: ["localhost", "127.0.0.1"],
     runFn: async (_reg, req) => { seen.push(req); return { ok: true, items: [{ connector: req.connectors[0] ?? "*", platform: req.platforms[0], op: req.op, status: "dry-run", detail: "stub" }] }; },
     reauthFn: async (_reg, req) => { seenReauth.push(req); return { ok: true, items: req.connectors.map((c) => ({ connector: c, status: "dry-run" as const, detail: "stub" })) }; },
-    signinFn: async (account, waitMs) => { seenSignin.push({ account, waitMs }); return { status: "signed-in", account: account ?? "main", email: "invented@example.test", confirmed: true }; },
+    signinFn: async (account, waitMs) => { seenSignin.push({ account, waitMs }); return { status: "signed-in", account: account ?? "trenterrolthomas", email: "invented@example.test", confirmed: true }; },
   });
   const srv = app.listen(0, "127.0.0.1");
   await new Promise((r) => srv.once("listening", r));

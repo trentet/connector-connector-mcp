@@ -1,9 +1,9 @@
-import type { ResolveDeps } from "../src/core/secrets.js";
+import { expandPath, type ResolveDeps } from "../src/core/secrets.js";
 import type { Registry, Source } from "../src/core/types.js";
 import { loadAccounts } from "../src/core/accounts.js";
 
 /** ACCT-C05: runs name their account, and a fake session "is signed in as" that account's email. */
-export const MAIN_EMAIL = loadAccounts().accounts.find((a) => a.id === "main")?.email;
+export const MAIN_EMAIL = loadAccounts().accounts.find((a) => a.id === "trenterrolthomas")?.email;
 export const signedInAsMain = async (): Promise<string | undefined> => MAIN_EMAIL;
 
 /** Every Source object reachable from the registry (url, urlByPlatform, auth.headerValue, template variables). */
@@ -30,23 +30,25 @@ function synthesize(pattern: string, fake: string): string {
  */
 export function registryFixture(reg: Registry): { deps: ResolveDeps; secrets: string[] } {
   const srcs = sourcesOf(reg.connectors);
-  const env: Record<string, string> = {};
+  const env: Record<string, string> = { LOCALAPPDATA: "C:/Users/FixtureUser/AppData/Local" };
   const files: Record<string, string> = {};
+  const at = (p: string) => expandPath(p, env);
   const secrets: string[] = [];
   const fake = (label: string) => { const v = `fake-${label}-${secrets.length}-Zq9x4Tt`; secrets.push(v); return v; };
   const envFiles = new Map<string, Record<string, string>>(); // one fake file per distinct path list
   for (const s of srcs) {
     if (s.type === "env") env[s.name] ??= fake(s.name);
     else if (s.type === "envFile") {
-      for (const p of s.paths) {
+      for (const raw of s.paths) {
+        const p = at(raw);
         const f = envFiles.get(p) ?? {};
         f[s.key] ??= fake(s.key);
         envFiles.set(p, f);
       }
     } else if (s.type === "fileRegex") {
       const v = fake("file");
-      files[s.path] = `# fixture\n${synthesize(s.pattern, v)}\n`;
-      if (!new RegExp(s.pattern).test(files[s.path])) throw new Error(`fixture cannot synthesize a match for pattern ${s.pattern}`);
+      files[at(s.path)] = `# fixture\n${synthesize(s.pattern, v)}\n`;
+      if (!new RegExp(s.pattern).test(files[at(s.path)])) throw new Error(`fixture cannot synthesize a match for pattern ${s.pattern}`);
     }
   }
   for (const [p, kv] of envFiles) files[p] = Object.entries(kv).map(([k, v]) => `${k}="${v}"`).join("\n") + "\n";
