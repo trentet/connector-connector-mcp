@@ -383,6 +383,16 @@ describe.skipIf(!browser)("ACCT-C03 the Google account chooser: only our own til
     expect(out.clicked).toBe("t2");
     expect(out.r).toMatch(/our own account/);
   }, 20000);
+  it("a live tile keeps name, email and 'Signed out' in separate blocks: still our tile (their text glues together with no space)", async () => {
+    const page = await browser!.newPage();
+    try {
+      await page.setContent(`<body><ul><li><div role="link" id="own" onclick="document.body.dataset.clicked='own'"><div>Trent Two</div><div>${B}</div><div>Signed out</div></div></li>
+        <li><div role="link" onclick="document.body.dataset.clicked='other'"><div>Use another account</div></div></li></ul></body>`);
+      const r = await clickAccountChooserEntry(page, loadConsentSpec(), B);
+      expect(r).toMatch(/our own account/);
+      expect(await page.evaluate(() => document.body.dataset.clicked ?? "")).toBe("own");
+    } finally { await page.close(); }
+  }, 20000);
 });
 
 describe.skipIf(!browser)("ACCT-C05 the claude identity reader against a fake claude.ai (real Chromium)", { timeout: 30_000 }, () => {
