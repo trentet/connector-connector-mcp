@@ -90,7 +90,9 @@ export async function clickAccountChooserEntry(page: Page, spec: ConsentSpec, ow
     const el = candidates.nth(i);
     if (!(await el.isVisible().catch(() => false))) continue;
     if (chip.test((await el.getAttribute("aria-label").catch(() => null)) ?? "")) continue;
-    const text = ((await el.textContent().catch(() => "")) ?? "").trim().toLowerCase();
+    // innerText, not textContent: a live tile keeps the name, the email and "Signed out" in separate blocks, and
+    // textContent glues them with no space ("...@gmail.comsigned out"), so our own email never matched.
+    const text = ((await el.innerText().catch(() => "")) ?? "").trim().toLowerCase();
     const emails = new Set(text.match(EMAILS_RE) ?? []);
     if (emails.size === 1 && emails.has(own)) { await clickAndAwaitNavigation(page, el); return "clicked the account chooser entry for our own account"; }
   }
