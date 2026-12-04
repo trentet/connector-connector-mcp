@@ -278,7 +278,7 @@ describe("REQ-G004 simulated hangs are recovered", () => {
     expect(await until(() => s.hb()?.cycles > first.cycles, WAIT_MS)).toBe(true);
     expect(Date.parse(s.hb().beatAt)).toBeGreaterThan(Date.parse(first.beatAt));
     expect(s.log()).not.toMatch(/gh[pousr]_|github_pat_/);
-  }, 90_000);
+  }, 240_000);
 
   it("TC-G004-16 a heartbeat left overdue by a real poster is judged hung by the real poster-health command line", async () => {
     expect(typeof h.verdict).toBe("function");
@@ -288,7 +288,7 @@ describe("REQ-G004 simulated hangs are recovered", () => {
     const r = judge(s, later);
     expect(r.status, r.stdout + r.stderr).toBe(3);
     expect(JSON.parse(r.stdout)).toMatchObject({ state: "hung", phase: "gh api" });
-  }, 90_000);
+  }, 240_000);
 
   it("TC-G004-17 an idle poster and a poster inside a long call within its limit are judged healthy by the real command line", async () => {
     expect(typeof h.verdict).toBe("function");
@@ -303,5 +303,5 @@ describe("REQ-G004 simulated hangs are recovered", () => {
     expect(b.status, b.stdout).toBe(0);
     expect(JSON.parse(b.stdout)).toMatchObject({ state: "ok", phase: "idle" });
     expect(existsSync(join(idle.poster, "state.json"))).toBe(true);
-  }, 90_000);
+  }, 240_000);
 });

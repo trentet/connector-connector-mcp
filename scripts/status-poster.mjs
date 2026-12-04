@@ -169,7 +169,11 @@ export function cycle({ env = process.env, api = (p, o) => ghApi(p, o, execFileS
     const report = check({ pr, home, pinned, exec: run, repo, beat });
     const status = statusFromReport(report);
     gh(`repos/${repo}/statuses/${s.sha}`, { method: "POST", body: status });
-    log(`PR #${s.pr} ${s.sha.slice(0, 12)} ${status.state}: ${status.description}${report.problems && report.problems.length > 1 ? ` | all: ${report.problems.join(" | ")}` : ""}`);
+    // The 140 characters of the status description can cut the reason: the log keeps every problem whole, and the failed tests' own messages (REQ-G005.AC2).
+    const probs = report.problems || [];
+    const cut = probs.length === 1 && `1 problem(s): ${probs[0]}`.length > 140;
+    const why = (report.failures || []).map((f) => `${f.name}: ${f.message}`).join("; ");
+    log(scrub(`PR #${s.pr} ${s.sha.slice(0, 12)} ${status.state}: ${status.description}${probs.length > 1 || cut ? ` | all: ${probs.join(" | ")}` : ""}${status.state === "failure" && why ? ` | failures: ${why}` : ""}`));
     done.push({ ...s, state: status.state, description: status.description });
   }
   return done;

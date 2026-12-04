@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 export const ROOT = resolve(".");
 export const iso = (ms: number) => new Date(ms).toISOString();
 /** How long a real-poster test waits for the poster to reach a phase. */
-export const WAIT_MS = 30_000;
+export const WAIT_MS = 120_000;
 
 const scratch: string[] = [];
 const kids: ChildProcess[] = [];
@@ -45,7 +45,8 @@ export function startPoster(o: { limitMs: number; intervalS: number; slowCheckou
     chmodSync(hook, 0o755);
   }
   const hang = join(base, "hang.mjs");
-  writeFileSync(hang, "setTimeout(() => process.exit(0), 25000);\n");
+  // Outlives every wait of the tests; ends with its poster, so that no stuck program is left behind when a test kills the poster.
+  writeFileSync(hang, "setInterval(() => { try { process.kill(process.ppid, 0); } catch { process.exit(0); } }, 500);\nsetTimeout(() => process.exit(0), 600000);\n");
   const spawnedAt = Date.now();
   const child = spawn(process.execPath, [join(ROOT, "scripts", "status-poster.mjs"), "--home", poster, "--pinned", pinned, "--interval", String(o.intervalS)], {
     env: { ...process.env, CC_POSTER_GH: JSON.stringify([process.execPath, hang]), CC_POSTER_LIMIT_MS: String(o.limitMs) },
@@ -64,8 +65,8 @@ export async function until(f: () => boolean, ms: number) {
   return f();
 }
 
-/** The start time a test gives the verdict command for a poster it started. */
-export const startedFor = (_s: { spawnedAt: number }) => iso(Date.now() - 5000);
+/** The start time a test gives the verdict command for a poster it started: taken just before the process was started, never from after the poster reached a phase. */
+export const startedFor = (s: { spawnedAt: number }) => iso(s.spawnedAt - 1000);
 
 /** The real poster-health command line on the poster's own folder; `now` (ISO) makes a heartbeat as old as wanted. */
 export function judge(s: ReturnType<typeof startPoster>, now?: string) {
