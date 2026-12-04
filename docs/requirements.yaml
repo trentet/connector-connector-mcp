@@ -1043,7 +1043,14 @@ requirements:
     by the rest of the suite; TC-G004-16 took 17.9 s on the W540 with 6 busy processes, against about 1 s for each unit
     test) was therefore judged "not this poster's", with no phase: TC-G004-16 fails on its phase assertion (phase
     null instead of gh api) and TC-G004-17 sees no phase either (both reproduced by TC-G005-01 and 02); the simulated gh of 25 s could also end before the verdict command had started;
-    and every wait was 30 to 40 s. A verdict that changes with the load on the machine makes the required check
+    and every wait was 30 to 40 s. A second flaw of the same kind was found when the pull request for this entry
+    (#120) failed in the live gate at 5:25 PM CST on TC-G004-15, a test whose code this entry had not touched: the
+    full suite on that head passed (500 tests, 72 s) on the W540 at 5:27 PM and failed once with 4 busy processes
+    running (5:32 PM) in TC-G004-15's afterEach hook, with EPERM on rmSync of the test's poster folder. The helper
+    ended only the poster process (SIGKILL) and removed the folders at once, while the poster's own gh or git child still
+    held a file in them, which Windows does not allow; a failure in a hook is reported as a failure of the test it
+    follows. That is as likely the cause of the first failure (TC-G004-16) as the start time, and the live message of
+    neither failure was kept. A verdict that changes with the load on the machine makes the required check
     a coin toss on every pull request, which is a failure at the root of the gate and not of the pull request. The
     second half: the reason of this failure could not be read afterwards. GitHub keeps 140 characters of the status
     description and the poster's log line repeated only that, cutting the test name and not giving the assertion that
@@ -1053,7 +1060,7 @@ requirements:
     report carries a failures list (name and first line of the failure message, at most 300 characters, at most 5), and
     the poster's log line for a failed check holds every problem whole and that list, whenever the 140-character
     status description does not hold the first problem in full. The status description itself stays at 140 characters,
-    GitHub's limit.
+    GitHub's limit. (3) The real-poster tests end their posters and the programs those started, wait for them, and only then remove the folders, so that a lock on a folder cannot fail a test.
   prior_art: >
     Searched 4 Dec 2026 before this entry. (a) This repository: test/poster-hang.test.ts (REQ-G004, TC-G004-15..17
     and its startPoster helper), test/status-poster.test.ts (TC-G003-25 pins the log line format for several
@@ -1068,6 +1075,7 @@ requirements:
   acceptance:
   - {id: REQ-G005.AC1, text: "The real-poster tests (TC-G004-15, 16, 17) do not depend on how fast the machine is: the start time given to the verdict command is taken just before the poster process is started, the simulated gh outlives every wait in them and ends with its poster, and every wait is 120 s. A poster that needs 9 s between its start and its first call (a slow git checkout) is judged hung with phase gh api when its heartbeat stays overdue, and healthy with phase idle when it idles."}
   - {id: REQ-G005.AC2, text: "A failed test is reported with its message: suiteResult returns failures (test name and the first line of its failure message, at most 300 characters each, at most 5), runCheck puts them in the report, and for a failed check the poster's log line holds every problem whole, followed by the failures, whenever the 140-character description does not hold the first problem in full; the description itself stays at most 140 characters, and a check whose description holds its problem in full logs the same line as before."}
+  - {id: REQ-G005.AC3, text: "A real-poster test never fails in its cleanup: cleanupPosters ends every poster it started together with the programs that poster started (taskkill /T /F on Windows), waits until they are gone, and only then removes the folders, retrying the removal for up to 5 s and never throwing when a folder stays locked."}
   test_cases:
   - {id: TC-G005-01, ac: REQ-G005.AC1, kind: positive, test: "test/poster-load.test.ts > TC-G005-01 a real poster whose git checkout takes 9 s before its first call and then stays overdue is judged hung with phase gh api"}
   - {id: TC-G005-02, ac: REQ-G005.AC1, kind: edge, test: "test/poster-load.test.ts > TC-G005-02 a real poster whose git checkout takes 9 s before its first call and then idles is judged healthy with phase idle"}
