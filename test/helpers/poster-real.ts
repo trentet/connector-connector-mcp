@@ -3,7 +3,7 @@
 // test/poster-load.test.ts (REQ-G005).
 import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -15,10 +15,34 @@ export const WAIT_MS = 120_000;
 const scratch: string[] = [];
 const kids: ChildProcess[] = [];
 
-/** Ends every poster started here and removes its folders. Call it from afterEach. */
-export function cleanupPosters() {
-  for (const k of kids.splice(0)) { try { k.kill("SIGKILL"); } catch { /* already gone */ } }
-  for (const d of scratch.splice(0)) rmSync(d, { recursive: true, force: true });
+const hangFiles: string[] = [];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const gone = (c: ChildProcess) => c.exitCode !== null || c.signalCode !== null;
+const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+/**
+ * Ends every poster started here together with the programs it started, waits until they are gone, and only then removes
+ * the folders: a program that still holds a file in a folder makes Windows refuse its removal (EPERM), which vitest reports
+ * as a failure of the test the afterEach hook follows. The removal is retried for 5 s and never throws (REQ-G005.AC3).
+ * Call it from afterEach and await it.
+ */
+export async function cleanupPosters(o: { rm?: typeof rmSync; retryMs?: number } = {}) {
+  const rm = o.rm ?? rmSync;
+  const retryMs = o.retryMs ?? 250;
+  const posters = kids.splice(0);
+  for (const k of posters) {
+    if (process.platform === "win32" && k.pid) spawnSync("taskkill", ["/PID", String(k.pid), "/T", "/F"], { windowsHide: true });
+    else { try { k.kill("SIGKILL"); } catch { /* already gone */ } }
+  }
+  const stuck = hangFiles.splice(0).map((f) => { try { return Number(readFileSync(f, "utf8")); } catch { return 0; } }).filter((n) => n > 0);
+  for (const pid of stuck) { try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ } }
+  const end = Date.now() + 15_000;
+  while ((posters.some((k) => !gone(k)) || stuck.some(alive)) && Date.now() < end) await sleep(50);
+  for (const d of scratch.splice(0)) {
+    for (let i = 0; i < 20 && existsSync(d); i++) {
+      try { rm(d, { recursive: true, force: true }); break; } catch { await sleep(retryMs); }
+    }
+  }
 }
 
 /** A real poster process (scripts/status-poster.mjs) over a local origin, with a gh that never answers.
@@ -45,8 +69,16 @@ export function startPoster(o: { limitMs: number; intervalS: number; slowCheckou
     chmodSync(hook, 0o755);
   }
   const hang = join(base, "hang.mjs");
+  const hangPidFile = join(base, "hang.pid");
+  hangFiles.push(hangPidFile);
   // Outlives every wait of the tests; ends with its poster, so that no stuck program is left behind when a test kills the poster.
-  writeFileSync(hang, "setInterval(() => { try { process.kill(process.ppid, 0); } catch { process.exit(0); } }, 500);\nsetTimeout(() => process.exit(0), 600000);\n");
+  writeFileSync(hang, [
+    'import { writeFileSync } from "node:fs";',
+    `writeFileSync(${JSON.stringify(hangPidFile)}, String(process.pid));`,
+    "setInterval(() => { try { process.kill(process.ppid, 0); } catch { process.exit(0); } }, 500);",
+    "setTimeout(() => process.exit(0), 600000);",
+    "",
+  ].join("\n"));
   const spawnedAt = Date.now();
   const child = spawn(process.execPath, [join(ROOT, "scripts", "status-poster.mjs"), "--home", poster, "--pinned", pinned, "--interval", String(o.intervalS)], {
     env: { ...process.env, CC_POSTER_GH: JSON.stringify([process.execPath, hang]), CC_POSTER_LIMIT_MS: String(o.limitMs) },
@@ -56,7 +88,7 @@ export function startPoster(o: { limitMs: number; intervalS: number; slowCheckou
   kids.push(child);
   const hb = () => { try { return JSON.parse(readFileSync(join(poster, "heartbeat.json"), "utf8")); } catch { return null; } };
   const log = () => { try { return readFileSync(join(poster, "logs", "poster.log"), "utf8"); } catch { return ""; } };
-  return { child, poster, hb, log, spawnedAt };
+  return { child, poster, base, hangPidFile, hb, log, spawnedAt };
 }
 
 export async function until(f: () => boolean, ms: number) {

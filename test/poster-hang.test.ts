@@ -30,8 +30,8 @@ const home = () => { const d = tmp("poster-hang-"); mkdirSync(join(d, "work", ".
 /** A program that ignores SIGTERM and gives up on its own after a while, so a missing limit shows as a failed assertion and not as a stuck test run. */
 const STUCK = ["-e", "process.on('SIGTERM',()=>{});setTimeout(()=>process.exit(0),3500)"];
 
-afterEach(() => {
-  cleanupPosters();
+afterEach(async () => {
+  await cleanupPosters();
   for (const d of scratch.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
