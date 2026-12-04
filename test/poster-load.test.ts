@@ -2,7 +2,7 @@
 // The cc/req-gate verdict does not depend on how fast the W540 is (the real-poster tests of REQ-G004 judge what a slow
 // poster really wrote), and a failed check always shows its reason (the failed test's own message reaches the log).
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanupPosters, iso, judge, startPoster, until, WAIT_MS } from "./helpers/poster-real";
@@ -13,12 +13,14 @@ const g: any = await import("../scripts/change-gate.mjs").catch(() => ({}));
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const p: any = await import("../scripts/status-poster.mjs").catch(() => ({}));
 
-afterEach(() => cleanupPosters());
+afterEach(async () => { await cleanupPosters(); });
 
 type R = { status: number; stdout: string; stderr: string };
 const ok = (stdout = ""): R => ({ status: 0, stdout, stderr: "" });
 const REPO = "trentet/connector-connector-mcp";
 const SHA = "e".repeat(40);
+
+const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 const failing = (names: { name: string; msg?: string[] }[]) => ({
   numTotalTests: names.length + 1,
@@ -126,4 +128,33 @@ describe("REQ-G005 a failed check shows its reason", () => {
     const two = cycleLog({ ok: false, problems: ["traceability: a", "b"] });
     expect(two.line).toBe(`PR #7 ${SHA.slice(0, 12)} failure: 2 problem(s): traceability: a | all: traceability: a | b`);
   });
+});
+
+describe("REQ-G005 a real-poster test never fails in its cleanup", () => {
+  it("TC-G005-07 cleanup ends the poster and the program it started, waits for them and removes the folder", async () => {
+    const s = startPoster({ limitMs: 60_000, intervalS: 1 });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { hangPidFile, base } = s as any;
+    expect(typeof hangPidFile).toBe("string");
+    expect(await until(() => existsSync(hangPidFile), WAIT_MS), s.log()).toBe(true);
+    const stuck = Number(readFileSync(hangPidFile, "utf8"));
+    expect(alive(stuck)).toBe(true);
+    await cleanupPosters();
+    expect(alive(stuck)).toBe(false);
+    expect(s.child.exitCode !== null || s.child.signalCode !== null).toBe(true);
+    expect(existsSync(base)).toBe(false);
+  }, 240_000);
+
+  it("TC-G005-08 cleanup retries a locked folder and never throws when it stays locked", async () => {
+    const s = startPoster({ limitMs: 60_000, intervalS: 600 });
+    let calls = 0;
+    await cleanupPosters({ rm: (...a: Parameters<typeof rmSync>) => { calls++; if (calls < 3) throw new Error("EPERM, Permission denied"); return rmSync(...a); }, retryMs: 1 });
+    expect(calls).toBe(3);
+    expect(existsSync((s as unknown as { base: string }).base)).toBe(false);
+    const t = startPoster({ limitMs: 60_000, intervalS: 600 });
+    let n = 0;
+    await expect(cleanupPosters({ rm: () => { n++; throw new Error("EPERM, Permission denied"); }, retryMs: 1 })).resolves.toBeUndefined();
+    expect(n).toBeGreaterThan(1);
+    rmSync((t as unknown as { base: string }).base, { recursive: true, force: true });
+  }, 240_000);
 });
