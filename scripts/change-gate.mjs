@@ -126,12 +126,14 @@ export function suiteResult({ hidden, vitest, results }) {
   if (hidden.status !== 0) problems.push(`check:hidden-launch failed (exit ${hidden.status}): ${lastLine(hidden.out)}`);
   if (!results) {
     problems.push(`test suite gave no result (exit ${vitest.status}): ${lastLine(vitest.out)}`);
-    return { problems, passed: 0, failed: 0, total: 0 };
+    return { problems, passed: 0, failed: 0, total: 0, failures: [] };
   }
   const failedNames = [];
+  const failures = [];
+  const reason = (m) => String(Array.isArray(m) ? m.join("\n") : m ?? "").split(/\r?\n/).map((x) => x.trim()).find(Boolean)?.slice(0, 300) ?? "";
   for (const f of results.testResults || []) {
-    for (const a of f.assertionResults || []) if (a.status === "failed") failedNames.push(a.fullName || a.title);
-    if (f.status === "failed" && !(f.assertionResults || []).some((a) => a.status === "failed")) failedNames.push(`${f.name}: ${f.message || "file failed"}`);
+    for (const a of f.assertionResults || []) if (a.status === "failed") { failedNames.push(a.fullName || a.title); failures.push({ name: a.fullName || a.title, message: reason(a.failureMessages) }); }
+    if (f.status === "failed" && !(f.assertionResults || []).some((a) => a.status === "failed")) { failedNames.push(`${f.name}: ${f.message || "file failed"}`); failures.push({ name: f.name, message: reason(f.message) }); }
   }
   const passed = results.numPassedTests || 0;
   const failed = results.numFailedTests || 0;
@@ -139,7 +141,7 @@ export function suiteResult({ hidden, vitest, results }) {
   if (failedNames.length) problems.push(`${failedNames.length} test(s) failed: ${failedNames.join(" | ")}`);
   else if (vitest.status !== 0) problems.push(`test suite run failed (exit ${vitest.status}): ${lastLine(vitest.out)}`);
   if (total === 0) problems.push("test suite ran no test");
-  return { problems, passed, failed, total };
+  return { problems, passed, failed, total, failures: failures.slice(0, 5) };
 }
 
 /** req_gate.py pre-push result (REQ-G003.AC1): its problem lines, prefixed. */
@@ -235,7 +237,7 @@ export function runCheck({ repo, base, head, pinned = resolve(HERE, ".."), exec 
   const tcs = testCaseResult({ baseLedger: baseText.status === 0 ? led(baseText.stdout) : null, headLedger, results, root: repo });
   problems.push(...tcs.problems);
   const verdict = `traceability ok, ${suite.passed} tests passed, changed-line coverage ${coverage.percent.toFixed(1)}% (${coverage.run}/${coverage.total}), ${tcs.checked} test cases`;
-  return { ok: problems.length === 0, head, base: mb, verdict, problems, tests: { passed: suite.passed, failed: suite.failed, total: suite.total }, coverage: { run: coverage.run, total: coverage.total, percent: coverage.percent, missing: coverage.missing } };
+  return { ok: problems.length === 0, head, base: mb, verdict, problems, tests: { passed: suite.passed, failed: suite.failed, total: suite.total }, failures: suite.failures, coverage: { run: coverage.run, total: coverage.total, percent: coverage.percent, missing: coverage.missing } };
 }
 
 export function main(argv, { exec = sh, log = console.log } = {}) {

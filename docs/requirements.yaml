@@ -563,7 +563,7 @@ requirements:
   - it must be programmatically enforced
   - reliably identifying processes by PID in order to be able to identify what
   - "guessing on a machine that\u2019s being shared by like literally dozens of other scripts"
-  implemented_by: [REQ-D007, REQ-D008, REQ-D009, REQ-G004]
+  implemented_by: [REQ-D007, REQ-D008, REQ-D009, REQ-G004, REQ-G005]
 - id: REQ-D007
   kind: derived
   status: decided
@@ -1027,3 +1027,63 @@ requirements:
   - {id: TC-G004-17, ac: REQ-G004.AC6, kind: edge, test: "test/poster-hang.test.ts > TC-G004-17 an idle poster and a poster inside a long call within its limit are judged healthy by the real command line"}
   decision: {quote: "It\u2019s absolutely unacceptable to be having work deployed, but not be checking in on it on a regular basis automatically without human intervention", at: '2026-12-04', source: owner rule of 15 Nov 2026 (REQ-U012) applied to the poster freeze of 2 Dec 2026; cause named in the owner thread of 4 Dec 2026, from: REQ-U012}
   files: [scripts/status-poster.mjs, scripts/poster-health.mjs, scripts/change-gate.mjs, scripts/run-req-gate-poster.ps1, test/poster-hang.test.ts, test/status-poster.test.ts]
+- id: REQ-G005
+  kind: derived
+  status: decided
+  title: The cc/req-gate verdict does not depend on how fast the W540 is, and a failed check always shows its reason
+  text: >
+    Incident of 4 Dec 2026, 4:58 PM CST: the poster (REQ-G003, REQ-G004) posted cc/req-gate failure on pull request
+    #118 (head 3cf235b) with "1 test(s) failed: REQ-G004 simulated hangs are recovered TC-G004-16 ...", although
+    pull request #119 had passed the same suite at 4:35 PM CST and a clean run of the exact gate command on 3cf235b
+    in a scratch copy passed (508 tests). The failure was not in the code under test. The assertion that failed in the live run was not kept (that is the second half of this entry), so the cause below is the one the tests' own code and the measurements show, not a captured message. Cause, as far as it can be shown:
+    the real-poster tests of REQ-G004.AC6 (TC-G004-15, 16, 17) were written with the speed of an idle machine in them.
+    TC-G004-16 and 17 gave the poster-health command a start time of "five seconds ago", taken after the poster
+    reached its phase, and that verdict ignores a heartbeat whose startedAt is more than 2 s before the start time it
+    is given. A poster that needed more than 7 s between its own start and the phase (its git fetch and checkout slowed
+    by the rest of the suite; TC-G004-16 took 17.9 s on the W540 with 6 busy processes, against about 1 s for each unit
+    test) was therefore judged "not this poster's", with no phase: TC-G004-16 fails on its phase assertion (phase
+    null instead of gh api) and TC-G004-17 sees no phase either (both reproduced by TC-G005-01 and 02); the simulated gh of 25 s could also end before the verdict command had started;
+    and every wait was 30 to 40 s. A second flaw of the same kind was found when the pull request for this entry
+    (#120) failed in the live gate at 5:25 PM CST on TC-G004-15, a test whose code this entry had not touched: the
+    full suite on that head passed (500 tests, 72 s) on the W540 at 5:27 PM and failed once with 4 busy processes
+    running (5:32 PM) in TC-G004-15's afterEach hook, with EPERM on rmSync of the test's poster folder. The helper
+    ended only the poster process (SIGKILL) and removed the folders at once, while the poster's own gh or git child still
+    held a file in them, which Windows does not allow; a failure in a hook is reported as a failure of the test it
+    follows. That is as likely the cause of the first failure (TC-G004-16) as the start time, and the live message of
+    neither failure was kept. A verdict that changes with the load on the machine makes the required check
+    a coin toss on every pull request, which is a failure at the root of the gate and not of the pull request. The
+    second half: the reason of this failure could not be read afterwards. GitHub keeps 140 characters of the status
+    description and the poster's log line repeated only that, cutting the test name and not giving the assertion that
+    failed, so the cause above had to be rebuilt by re-running everything. This entry closes both. (1) The real-poster
+    tests judge what the poster really wrote: the start time they give the verdict is the time just before the poster
+    was started, the simulated gh outlives every wait and ends with its poster, and every wait is 120 s. (2) A failed test is reported with its own message: the change-gate
+    report carries a failures list (name and first line of the failure message, at most 300 characters, at most 5), and
+    the poster's log line for a failed check holds every problem whole and that list, whenever the 140-character
+    status description does not hold the first problem in full. The status description itself stays at 140 characters,
+    GitHub's limit. (3) The real-poster tests end their posters and the programs those started, wait for them, and only then remove the folders, so that a lock on a folder cannot fail a test.
+  prior_art: >
+    Searched 4 Dec 2026 before this entry. (a) This repository: test/poster-hang.test.ts (REQ-G004, TC-G004-15..17
+    and its startPoster helper), test/status-poster.test.ts (TC-G003-25 pins the log line format for several
+    problems), scripts/change-gate.mjs (suiteResult, statusFromReport) and scripts/status-poster.mjs (the log line),
+    REQ-G003.AC5 (the 140-character description). Reused and extended in place: the same helper, suiteResult,
+    statusFromReport and log line; nothing parallel is built. (b) The W540 as it runs: a clean run of the exact
+    change-gate command on 3cf235b in a scratch copy (508 tests passed, coverage 96.5%), then the poster-hang suite
+    on that copy under 6 busy processes (all 17 pass; TC-G004-15 took 26.6 s, 16 took 17.9 s, 17 took 16.7 s, the unit tests 0.7 to 2 s), and the
+    live poster.log. (c) Owner words in this ledger: REQ-U012 (the root cause is corrected, not only the specific
+    thing). (d) The other trentet repositories and helm-rules: no shared test helper that starts a real process under
+    load; the existing test-timing rules there are about suite budgets, not about a verdict.
+  acceptance:
+  - {id: REQ-G005.AC1, text: "The real-poster tests (TC-G004-15, 16, 17) do not depend on how fast the machine is: the start time given to the verdict command is taken just before the poster process is started, the simulated gh outlives every wait in them and ends with its poster, and every wait is 120 s. A poster that needs 9 s between its start and its first call (a slow git checkout) is judged hung with phase gh api when its heartbeat stays overdue, and healthy with phase idle when it idles."}
+  - {id: REQ-G005.AC2, text: "A failed test is reported with its message: suiteResult returns failures (test name and the first line of its failure message, at most 300 characters each, at most 5), runCheck puts them in the report, and for a failed check the poster's log line holds every problem whole, followed by the failures, whenever the 140-character description does not hold the first problem in full; the description itself stays at most 140 characters, and a check whose description holds its problem in full logs the same line as before."}
+  - {id: REQ-G005.AC3, text: "A real-poster test never fails in its cleanup: cleanupPosters ends every poster it started together with the programs that poster started (taskkill /T /F on Windows), waits until they are gone, and only then removes the folders, retrying the removal for up to 5 s and never throwing when a folder stays locked."}
+  test_cases:
+  - {id: TC-G005-01, ac: REQ-G005.AC1, kind: positive, test: "test/poster-load.test.ts > TC-G005-01 a real poster whose git checkout takes 9 s before its first call and then stays overdue is judged hung with phase gh api"}
+  - {id: TC-G005-02, ac: REQ-G005.AC1, kind: edge, test: "test/poster-load.test.ts > TC-G005-02 a real poster whose git checkout takes 9 s before its first call and then idles is judged healthy with phase idle"}
+  - {id: TC-G005-03, ac: REQ-G005.AC1, kind: negative, test: "test/poster-load.test.ts > TC-G005-03 no wait in the real-poster tests is shorter than 120 s and none takes the verdict start time from after the poster was started"}
+  - {id: TC-G005-04, ac: REQ-G005.AC2, kind: positive, test: "test/poster-load.test.ts > TC-G005-04 a failed test is reported with its name and the first line of its failure message, at most 300 characters, at most 5"}
+  - {id: TC-G005-05, ac: REQ-G005.AC2, kind: edge, test: "test/poster-load.test.ts > TC-G005-05 a failed file without assertions reports its message, a passed suite reports no failures, and runCheck carries the failures in the report"}
+  - {id: TC-G005-06, ac: REQ-G005.AC2, kind: negative, test: "test/poster-load.test.ts > TC-G005-06 the poster log holds a cut problem whole with the failures, keeps the 140-character description, and logs the same line as before when nothing was cut"}
+  - {id: TC-G005-07, ac: REQ-G005.AC3, kind: positive, test: "test/poster-load.test.ts > TC-G005-07 cleanup ends the poster and the program it started, waits for them and removes the folder"}
+  - {id: TC-G005-08, ac: REQ-G005.AC3, kind: negative, test: "test/poster-load.test.ts > TC-G005-08 cleanup retries a locked folder and never throws when it stays locked"}
+  decision: {quote: "you correct the specific thing I asked you to correct but you don\u2019t correct the actual root cause", at: '2026-12-04', source: owner correction recorded as REQ-U012 applied to the false cc/req-gate failure on pull request 118 of 4 Dec 2026 (a test that depends on machine speed), from: REQ-U012}
+  files: [scripts/change-gate.mjs, scripts/status-poster.mjs, test/poster-load.test.ts, test/poster-hang.test.ts, test/helpers/poster-real.ts]
