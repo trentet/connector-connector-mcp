@@ -563,7 +563,7 @@ requirements:
   - it must be programmatically enforced
   - reliably identifying processes by PID in order to be able to identify what
   - "guessing on a machine that\u2019s being shared by like literally dozens of other scripts"
-  implemented_by: [REQ-D007, REQ-D008, REQ-D009]
+  implemented_by: [REQ-D007, REQ-D008, REQ-D009, REQ-G004]
 - id: REQ-D007
   kind: derived
   status: decided
@@ -958,3 +958,54 @@ requirements:
     platform, a non-source value, and a headerValue on an entry without header auth.
   files: [src/core/runner.ts, src/core/registry.ts, src/core/types.ts]
   decision: {quote: "what account you log into depends upon what one you are using", at: '2026-11-29', source: owner message cmsg_01M4NPL8RJUgvzRcDxinHGHCMb2tWoBsCL85d96jgfQQTa, from: REQ-U020}
+- id: REQ-G004
+  kind: derived
+  status: decided
+  title: The cc/req-gate poster never hangs, because every call it makes has a hard time limit, and a heartbeat lets its watchdog find and restart a poster that does hang
+  text: >
+    Incident of 2 Dec 2026: the W540 poster (REQ-G003, scripts/status-poster.mjs) was found stuck. Its last log line
+    is 2026-12-02T15:58:59Z; nothing followed until the watch restarted it at 9:26:39 PM CST that evening (about 11.5
+    hours later, node PID 14724 replaced by PID 25288). Cause, as far as the code and the logs show: ghApi() ran gh through execFileSync with no time limit, so one call that never answered
+    blocked the poster's only thread for good; its other calls went through sh() with a single 45-minute limit that
+    stops only the direct child; and its watchdog (scripts/run-req-gate-poster.ps1) only waited for the poster process
+    to exit (Wait-Process), so a poster that was alive but stuck was never seen and never restarted. An idle poster logs
+    nothing, so a hung one looked the same from outside. This entry closes all three. (1) Every gh, git, npm and gate
+    call the poster starts has its own hard limit and is killed with SIGKILL when it passes; git never waits for a
+    credential prompt. A call that passes its limit is a failed step, named in the log with its limit, and the loop goes
+    on; a head being checked gets the failure status with that setup problem instead of staying pending. (2) The poster
+    writes a heartbeat file (heartbeat.json in its home folder, written atomically) before every call and every idle
+    wait, naming its PID, its phase and mustBeatBy, the time by which it will have written the next one (the call's
+    limit plus a grace, or the interval plus a grace when idle), so a poster that is merely idle or merely busy with a
+    long check is told apart from a frozen one. (3) scripts/poster-health.mjs judges a heartbeat (hung when mustBeatBy
+    plus the watchdog's grace has passed, or when no heartbeat from this PID has appeared within the startup grace) and
+    prints the verdict as one JSON line with exit code 0 healthy, 3 hung, 2 usage. The watchdog waits for the poster to
+    exit in slices of 30 seconds (the exit itself still wakes it at once) and asks for the verdict at the end of each
+    slice; on a hung verdict it checks that the process with that PID still has the start time it recorded, kills that
+    PID and its own children with taskkill /T /F, and restarts the poster 10 seconds later like after any exit. It
+    never kills anything else: not by name, not by port, never a tunnel. The 30-second slice is the regular automatic
+    check-in the owner ordered for running work (REQ-U012); it is not a data refresh, so the live-by-default rule for
+    data is untouched.
+  prior_art: >
+    Searched 4 Dec 2026 before this entry. (a) This repository: scripts/status-poster.mjs (ghApi without a limit; cycle
+    and checkCommit through sh()), scripts/change-gate.mjs sh() (spawnSync, 45-minute limit, default signal),
+    scripts/run-req-gate-poster.ps1 (Wait-Process loop), scripts/install-req-gate-poster.ps1 (task with restart on
+    failure), REQ-G003 and its test cases TC-G003-18..30, and REQ-D008 (bounded shutdown steps and a job that settles
+    its own recorded PIDs in src/core/runJobs.ts and src/core/jobProcs.ts). Reused: REQ-D008's rule that a step that can
+    hang gets a limit and that only PIDs a run recorded itself are ever stopped; extended in place, nothing parallel is
+    built. The browser-run code is not imported (silo, RULE-280). (b) The W540 as it runs: PIDs 25288 (poster, started
+    2 Dec 2026 9:26:39 PM CST), 12320 (watchdog, 30 Nov 6:39:57 PM CST) and 10960 (wscript launcher), the pinned copy
+    under C:\ProgramData\HELM\cc-req-gate, state.json, poster.log and watchdog.log read live. (c) Owner words in this
+    ledger: REQ-U012 (regular automatic check-ins on running work, the root cause fixed, PIDs for identifying
+    processes). (d) The other trentet repositories and helm-rules (scripts/ci/status.mjs, the other W540 runners): none
+    has a heartbeat, a hung-process verdict or a limit-per-call table to reuse; helm-host-kit's run-hidden.vbs is only
+    the launcher. Not reusable as they are: Windows Task Scheduler's own restart (RestartCount in the install script)
+    acts only when the task's process exits, which is the same blind spot as Wait-Process.
+  acceptance:
+  - {id: REQ-G004.AC1, text: "Every gh, git, npm and change-gate call the poster starts has a hard time limit and is killed with SIGKILL when it passes: gh api 60 s, git fetch 5 min, git clone 10 min, any other git call 2 min, npm ci 15 min, npm install 5 min, change-gate 45 min, anything else 5 min; the environment variable CC_POSTER_LIMIT_MS replaces every limit (tests and trials only). git runs with GIT_TERMINAL_PROMPT=0 so it never waits for a credential prompt."}
+  - {id: REQ-G004.AC2, text: "A call that passes its limit is a failed step, not a stall: the error names the call and its limit (timed out after N s); a failed cycle is logged as a cycle error and the next cycle runs after the normal interval; a head being checked gets the failure status with a setup problem naming the step and the timeout, never a pending status left behind."}
+  - {id: REQ-G004.AC3, text: "Before every call and every idle wait the poster writes heartbeat.json in its home folder atomically, holding pid, startedAt, beatAt, phase, mustBeatBy, cycles and lastCycleAt; mustBeatBy is the call's limit plus 60 s, or the interval plus 120 s for an idle wait; an unwritable heartbeat is logged once and never stops the poster."}
+  - {id: REQ-G004.AC4, text: "scripts/poster-health.mjs judges a heartbeat: healthy while now is not past mustBeatBy plus the grace (default 30 s); hung when it is, or when no heartbeat from this PID (written after the process started) exists once the process is older than the startup grace (120 s); a heartbeat of another PID or an unreadable file is not this poster's. It prints one JSON line (verdict, reason, phase, overdue seconds) and exits 0 healthy, 3 hung, 2 usage."}
+  - {id: REQ-G004.AC5, text: "The watchdog waits for the poster in slices of 30 s (an exit wakes it at once) and asks poster-health.mjs for the verdict after each slice; on a hung verdict it logs the reason, PID and start time, confirms that the process with that PID still has the start time it recorded, kills that PID and its children with taskkill /T /F, and restarts the poster 10 s later. It never stops a process it did not start itself and never selects one by name, port or window."}
+  - {id: REQ-G004.AC6, text: "Simulated hangs are recovered: a real poster process whose gh never answers ends the call at the limit, logs the timeout and keeps cycling with its heartbeat advancing; a heartbeat that stays overdue is judged hung by the real poster-health command line; a poster that is idle or running a long call within its limit is judged healthy."}
+  decision: {quote: "It\u2019s absolutely unacceptable to be having work deployed, but not be checking in on it on a regular basis automatically without human intervention", at: '2026-12-04', source: owner rule of 15 Nov 2026 (REQ-U012) applied to the poster freeze of 2 Dec 2026; cause named in the owner thread of 4 Dec 2026, from: REQ-U012}
+  files: [scripts/status-poster.mjs, scripts/poster-health.mjs, scripts/change-gate.mjs, scripts/run-req-gate-poster.ps1, test/poster-hang.test.ts, test/status-poster.test.ts]
