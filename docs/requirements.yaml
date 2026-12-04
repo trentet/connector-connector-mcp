@@ -1083,5 +1083,7 @@ requirements:
   - {id: TC-G005-04, ac: REQ-G005.AC2, kind: positive, test: "test/poster-load.test.ts > TC-G005-04 a failed test is reported with its name and the first line of its failure message, at most 300 characters, at most 5"}
   - {id: TC-G005-05, ac: REQ-G005.AC2, kind: edge, test: "test/poster-load.test.ts > TC-G005-05 a failed file without assertions reports its message, a passed suite reports no failures, and runCheck carries the failures in the report"}
   - {id: TC-G005-06, ac: REQ-G005.AC2, kind: negative, test: "test/poster-load.test.ts > TC-G005-06 the poster log holds a cut problem whole with the failures, keeps the 140-character description, and logs the same line as before when nothing was cut"}
+  - {id: TC-G005-07, ac: REQ-G005.AC3, kind: positive, test: "test/poster-load.test.ts > TC-G005-07 cleanup ends the poster and the program it started, waits for them and removes the folder"}
+  - {id: TC-G005-08, ac: REQ-G005.AC3, kind: negative, test: "test/poster-load.test.ts > TC-G005-08 cleanup retries a locked folder and never throws when it stays locked"}
   decision: {quote: "you correct the specific thing I asked you to correct but you don\u2019t correct the actual root cause", at: '2026-12-04', source: owner correction recorded as REQ-U012 applied to the false cc/req-gate failure on pull request 118 of 4 Dec 2026 (a test that depends on machine speed), from: REQ-U012}
   files: [scripts/change-gate.mjs, scripts/status-poster.mjs, test/poster-load.test.ts, test/poster-hang.test.ts, test/helpers/poster-real.ts]
