@@ -1,0 +1,94 @@
+// poster-health.mjs (REQ-G004): the heartbeat of the cc/req-gate status poster and the verdict its watchdog takes from it.
+//   node scripts/poster-health.mjs --home <state folder> --pid <poster pid> --started <poster start time, ISO> [--grace <seconds>] [--now <ISO>]
+// The poster writes heartbeat.json in its home folder before every call and every idle wait, naming the time by which it will
+// have written the next one (mustBeatBy). A poster that is idle, or busy inside a call within its limit, is therefore told
+// apart from one that is stuck. Prints one JSON line; exit code 0 healthy, 3 hung, 2 usage.
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const HEARTBEAT_FILE = "heartbeat.json";
+/** How long past mustBeatBy the watchdog waits before it calls the poster hung. */
+export const WATCH_GRACE_MS = 30_000;
+/** How long a new poster may take to write its first heartbeat. */
+export const STARTUP_GRACE_MS = 120_000;
+/** A heartbeat written by this process cannot start before the process did (clock rounding aside). */
+const SKEW_MS = 2000;
+
+/** Writes the heartbeat atomically: a temporary file in the same folder, then a rename over the old one. */
+export function writeHeartbeat(home, heartbeat) {
+  mkdirSync(home, { recursive: true });
+  const file = join(home, HEARTBEAT_FILE);
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    writeFileSync(tmp, JSON.stringify(heartbeat));
+    renameSync(tmp, file);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
+}
+
+/** The heartbeat on disk, or null when there is none or it cannot be read. */
+export function readHeartbeat(home) {
+  try {
+    const hb = JSON.parse(readFileSync(join(home, HEARTBEAT_FILE), "utf8"));
+    return hb && typeof hb === "object" ? hb : null;
+  } catch {
+    return null;
+  }
+}
+
+/** beat(phase, dueInMs): records that the poster is at `phase` and will beat again within dueInMs. Never throws. */
+export function makeBeat({ home, pid, startedAt, now = () => new Date(), stats = { cycles: 0, lastCycleAt: null }, onError = () => {} }) {
+  return (phase, dueInMs) => {
+    const t = now().getTime();
+    try {
+      writeHeartbeat(home, { pid, startedAt, beatAt: new Date(t).toISOString(), phase, mustBeatBy: new Date(t + dueInMs).toISOString(), cycles: stats.cycles, lastCycleAt: stats.lastCycleAt });
+    } catch (e) {
+      onError(e);
+    }
+  };
+}
+
+/**
+ * The watchdog's verdict on one poster (REQ-G004.AC4). `startedAt` is the process's own start time; `now` is epoch ms.
+ * -> { state: "ok" | "hung", reason, phase, overdueS }
+ */
+export function verdict({ heartbeat, pid, startedAt, now = Date.now(), graceMs = WATCH_GRACE_MS, startupMs = STARTUP_GRACE_MS }) {
+  const started = Date.parse(startedAt);
+  const due = heartbeat ? Date.parse(heartbeat.mustBeatBy) : NaN;
+  const mine = heartbeat && heartbeat.pid === pid && Number.isFinite(due) && Date.parse(heartbeat.startedAt) >= started - SKEW_MS;
+  if (!mine) {
+    const age = now - started;
+    return age > startupMs
+      ? { state: "hung", reason: `no heartbeat from pid ${pid} ${Math.round(age / 1000)} s after it started`, phase: null, overdueS: Math.round((age - startupMs) / 1000) }
+      : { state: "ok", reason: `starting: no heartbeat from pid ${pid} yet`, phase: null, overdueS: 0 };
+  }
+  const overdue = now - due;
+  const overdueS = Math.max(0, Math.round(overdue / 1000));
+  return overdue > graceMs
+    ? { state: "hung", reason: `heartbeat overdue by ${overdueS} s (phase ${heartbeat.phase}, due ${heartbeat.mustBeatBy})`, phase: heartbeat.phase, overdueS }
+    : { state: "ok", reason: "heartbeat current", phase: heartbeat.phase, overdueS };
+}
+
+export function main(argv, { log = console.log, clock = () => Date.now() } = {}) {
+  const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
+  const home = opt("--home");
+  const pid = Number(opt("--pid"));
+  const startedAt = opt("--started");
+  const at = opt("--now");
+  const grace = opt("--grace");
+  const now = at ? Date.parse(at) : clock();
+  if (!home || !Number.isInteger(pid) || pid <= 0 || !Number.isFinite(Date.parse(startedAt)) || !Number.isFinite(now) || (grace !== undefined && !(Number(grace) >= 0))) {
+    log("usage: node scripts/poster-health.mjs --home <state folder> --pid <poster pid> --started <ISO start time> [--grace <seconds>] [--now <ISO>]");
+    return 2;
+  }
+  const v = verdict({ heartbeat: readHeartbeat(home), pid, startedAt, now, ...(grace !== undefined ? { graceMs: Number(grace) * 1000 } : {}) });
+  log(JSON.stringify({ ...v, pid }));
+  return v.state === "ok" ? 0 : 3;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exit(main(process.argv.slice(2)));
+}

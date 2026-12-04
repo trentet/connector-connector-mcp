@@ -184,10 +184,13 @@ function lastLine(s) {
   return (l[l.length - 1] || "").slice(0, 200);
 }
 
-/** Runs a program without a window (E13); never through a shell. */
+/** Runs a program without a window (E13); never through a shell. A call that passes its limit (opts.timeout, default 45 minutes) is killed with SIGKILL and its stderr ends with "timed out after N s" (REQ-G004.AC1, AC2). */
 export function sh(cmd, args, opts = {}) {
-  const r = spawnSync(cmd, args, { cwd: opts.cwd, input: opts.input, env: opts.env || process.env, encoding: "utf8", windowsHide: true, maxBuffer: 256 * 1024 * 1024, timeout: opts.timeout || 45 * 60 * 1000 });
-  return { status: r.status === null ? -1 : r.status, stdout: r.stdout || "", stderr: r.stderr || (r.error ? String(r.error.message) : "") };
+  const limit = opts.timeout || 45 * 60 * 1000;
+  const r = spawnSync(cmd, args, { cwd: opts.cwd, input: opts.input, env: opts.env || process.env, encoding: "utf8", windowsHide: true, maxBuffer: 256 * 1024 * 1024, timeout: limit, killSignal: "SIGKILL" });
+  const timedOut = r.error && r.error.code === "ETIMEDOUT";
+  const stderr = timedOut ? [r.stderr, `timed out after ${+(limit / 1000).toFixed(1)} s: ${cmd} ${String(args[0] ?? "")}`.trim()].filter(Boolean).join("\n") : r.stderr || (r.error ? String(r.error.message) : "");
+  return { status: r.status === null ? -1 : r.status, stdout: r.stdout || "", stderr };
 }
 
 export function python(env = process.env, exists = existsSync) {
