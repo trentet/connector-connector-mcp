@@ -254,6 +254,17 @@ describe("REQ-G004 the verdict", () => {
     expect(JSON.parse(hung.stdout)).toMatchObject({ state: "hung", overdueS: 3000 });
     expect(run().status).toBe(2);
     expect(run("--home", hm, "--pid", "x", "--started", "now").status).toBe(2);
+    // The same command in this process, so that its lines are measured: output, exit code and every refusal.
+    const out: string[] = [];
+    const inProc = (...a: string[]) => h.main(a, { log: (l: string) => out.push(l), clock: () => Date.parse("2026-12-04T10:06:00.000Z") });
+    expect(inProc("--home", hm, "--pid", "5", "--started", "2026-12-04T10:00:00.000Z")).toBe(0);
+    expect(JSON.parse(out.pop()!)).toMatchObject({ state: "ok", pid: 5 });
+    expect(inProc("--home", hm, "--pid", "5", "--started", "2026-12-04T10:00:00.000Z", "--grace", "0", "--now", "2026-12-04T10:10:01.000Z")).toBe(3);
+    expect(JSON.parse(out.pop()!)).toMatchObject({ state: "hung", overdueS: 1 });
+    for (const bad of [[], ["--home", hm, "--pid", "0", "--started", "2026-12-04T10:00:00.000Z"], ["--home", hm, "--pid", "5", "--started", "2026-12-04T10:00:00.000Z", "--grace", "-1"], ["--home", hm, "--pid", "5", "--started", "2026-12-04T10:00:00.000Z", "--now", "soon"]]) {
+      expect(inProc(...bad)).toBe(2);
+      expect(out.pop()).toMatch(/^usage: node scripts\/poster-health\.mjs/);
+    }
   });
 });
 

@@ -4,22 +4,81 @@
 //   same-repository head without a final cc/req-gate status -> pending, run change-gate.mjs on a worktree, success/failure;
 //   fork head (or head repository gone) -> failure "not run" once; its code is never fetched or run (REQ-G003.AC6).
 // GitHub is reached through gh (logged in on the W540); the token never leaves gh. One log line per check (AC9).
+// REQ-G004: every call it starts has a hard time limit, and it writes a heartbeat (heartbeat.json) before every call and every
+// idle wait, which its watchdog (scripts/run-req-gate-poster.ps1, scripts/poster-health.mjs) uses to restart a hung poster.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONTEXT, sh, statusFromReport } from "./change-gate.mjs";
+import { makeBeat } from "./poster-health.mjs";
 
 export const REPO = "trentet/connector-connector-mcp";
 export const STALE_MS = 30 * 60 * 1000;
 export const FORK_DESCRIPTION = "not run: fork pull requests never run on the self-hosted W540 gate; push the branch to trentet/connector-connector-mcp";
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** The GitHub API through gh, without a window (E13). */
-export function ghApi(path, { method = "GET", body = null } = {}, run = execFileSync) {
-  const args = ["api", "-X", method, path, ...(body ? ["--input", "-"] : [])];
-  const out = run("gh", args, { encoding: "utf8", input: body ? JSON.stringify(body) : undefined, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+/** The hard limit of each kind of call the poster starts, in ms (REQ-G004.AC1). */
+export const LIMITS_MS = { api: 60_000, gitLocal: 120_000, gitFetch: 300_000, gitClone: 600_000, npmCi: 900_000, npmInstall: 300_000, gate: 45 * 60_000, other: 300_000 };
+/** A beat before a call says the next beat is due after the call's limit plus this; an idle wait adds IDLE_GRACE_MS to the interval. */
+export const BEAT_GRACE_MS = 60_000;
+export const IDLE_GRACE_MS = 120_000;
+
+/** The limit of one call; CC_POSTER_LIMIT_MS (a positive number of ms) replaces every limit, for tests and trials. */
+export function limitFor(cmd, args = [], env = process.env) {
+  const forced = Number(env.CC_POSTER_LIMIT_MS);
+  if (Number.isFinite(forced) && forced > 0) return forced;
+  const first = String(args[0] ?? "");
+  if (cmd === "gh") return LIMITS_MS.api;
+  if (cmd === "git") return first === "clone" ? LIMITS_MS.gitClone : first === "fetch" ? LIMITS_MS.gitFetch : LIMITS_MS.gitLocal;
+  if (cmd === "node" && first.endsWith("change-gate.mjs")) return LIMITS_MS.gate;
+  if (cmd === "node" && args[1] === "ci") return LIMITS_MS.npmCi;
+  if (cmd === "node" && args[1] === "install") return LIMITS_MS.npmInstall;
+  return LIMITS_MS.other;
+}
+
+const secs = (ms) => `${+(ms / 1000).toFixed(1)} s`;
+const scrub = (t) => String(t).replace(/gh[pousr]_\w+|github_pat_\w+/g, "[redacted]");
+
+/** The gh program: "gh", or the JSON list in CC_POSTER_GH (a program and its leading arguments; tests and trials only). */
+function ghCommand(env) {
+  try {
+    const a = env.CC_POSTER_GH ? JSON.parse(env.CC_POSTER_GH) : null;
+    if (Array.isArray(a) && a.length > 0 && a.every((x) => typeof x === "string")) return a;
+  } catch { /* a malformed value means plain gh */ }
+  return ["gh"];
+}
+
+/** The GitHub API through gh, without a window (E13), with a hard limit (REQ-G004.AC1); a call that passes it is killed and throws "timed out after N s". */
+export function ghApi(path, { method = "GET", body = null } = {}, run = execFileSync, env = process.env) {
+  const [bin, ...lead] = ghCommand(env);
+  const limit = limitFor("gh", ["api"], env);
+  const args = [...lead, "api", "-X", method, path, ...(body ? ["--input", "-"] : [])];
+  let out;
+  try {
+    out = run(bin, args, { encoding: "utf8", input: body ? JSON.stringify(body) : undefined, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, timeout: limit, killSignal: "SIGKILL" });
+  } catch (e) {
+    if (e && e.code === "ETIMEDOUT") throw new Error(`gh api ${method} ${path} timed out after ${secs(limit)}`);
+    const last = String((e && e.stderr) || (e && e.message) || e).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop() || "no output";
+    throw new Error(scrub(`gh api ${method} ${path} failed: ${last}`));
+  }
   return out.trim() ? JSON.parse(out) : {};
+}
+
+const phaseOf = (cmd, args) => (cmd === "node" ? `node ${basename(String(args[0] ?? ""))}` : `${cmd} ${args[0] ?? ""}`).trim();
+
+/**
+ * exec with a hard limit on every call (REQ-G004.AC1): the limit is passed as opts.timeout (sh() kills the call with SIGKILL when it
+ * passes), git never waits for a credential prompt, and beat(phase, dueInMs) runs before the call.
+ */
+export function bounded(exec, beat, env = process.env) {
+  return (cmd, args, opts = {}) => {
+    const timeout = opts.timeout ?? limitFor(cmd, args, env);
+    beat(phaseOf(cmd, args), timeout + BEAT_GRACE_MS);
+    const o = { ...opts, timeout };
+    if (cmd === "git") o.env = { ...(opts.env || process.env), GIT_TERMINAL_PROMPT: "0" };
+    return exec(cmd, args, o);
+  };
 }
 
 /** "same" when the head is a branch of this repository, else "fork" (also when the head repository is gone). */
@@ -46,7 +105,7 @@ export function plan(prs, statusesOf, now = Date.now(), repo = REPO) {
 }
 
 /** Checks one same-repository head on a worktree (REQ-G003.AC7). Returns the change-gate report; never throws. */
-export function checkCommit({ pr, home, pinned, exec = sh, npmCli = join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"), repo = REPO }) {
+export function checkCommit({ pr, home, pinned, exec = sh, npmCli = join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"), repo = REPO, beat = () => {} }) {
   const work = join(home, "work");
   const sha = pr.head.sha;
   const wt = join(home, "wt", sha.slice(0, 12));
@@ -82,31 +141,34 @@ export function checkCommit({ pr, home, pinned, exec = sh, npmCli = join(dirname
     return JSON.parse(readFileSync(out, "utf8"));
   } finally {
     git("worktree", "remove", "--force", wt);
+    beat("remove worktree", LIMITS_MS.other + BEAT_GRACE_MS);
     rmSync(wt, { recursive: true, force: true });
     rmSync(out, { force: true });
   }
 }
 
 /** One poll: refresh the pinned copy, then check or mark every open pull request head. Returns what it did. */
-export function cycle({ api = ghApi, exec = sh, home, pinned = resolve(HERE, ".."), now = Date.now, log = () => {}, check = checkCommit, repo = REPO }) {
-  exec("git", ["fetch", "--quiet", "origin", "main"], { cwd: pinned });
-  exec("git", ["checkout", "--quiet", "--detach", "origin/main"], { cwd: pinned });
-  const prs = api(`repos/${repo}/pulls?state=open&per_page=100`);
-  const steps = plan(prs, (sha) => api(`repos/${repo}/commits/${sha}/statuses?per_page=100`), now(), repo);
+export function cycle({ env = process.env, api = (p, o) => ghApi(p, o, execFileSync, env), exec = sh, home, pinned = resolve(HERE, ".."), now = Date.now, log = () => {}, check = checkCommit, repo = REPO, beat = () => {} }) {
+  const run = bounded(exec, beat, env);
+  const gh = (path, o) => { beat("gh api", limitFor("gh", ["api"], env) + BEAT_GRACE_MS); return api(path, o); };
+  run("git", ["fetch", "--quiet", "origin", "main"], { cwd: pinned });
+  run("git", ["checkout", "--quiet", "--detach", "origin/main"], { cwd: pinned });
+  const prs = gh(`repos/${repo}/pulls?state=open&per_page=100`);
+  const steps = plan(prs, (sha) => gh(`repos/${repo}/commits/${sha}/statuses?per_page=100`), now(), repo);
   const done = [];
   for (const s of steps) {
     const pr = prs.find((p) => p.number === s.pr);
     if (s.action === "skip") continue;
     if (s.action === "fork") {
-      api(`repos/${repo}/statuses/${s.sha}`, { method: "POST", body: { state: "failure", context: CONTEXT, description: FORK_DESCRIPTION.slice(0, 140) } });
+      gh(`repos/${repo}/statuses/${s.sha}`, { method: "POST", body: { state: "failure", context: CONTEXT, description: FORK_DESCRIPTION.slice(0, 140) } });
       log(`PR #${s.pr} ${s.sha.slice(0, 12)} fork: failure, not run`);
       done.push({ ...s, state: "failure" });
       continue;
     }
-    api(`repos/${repo}/statuses/${s.sha}`, { method: "POST", body: { state: "pending", context: CONTEXT, description: "checking on the W540: req_gate, full test suite, changed-line coverage" } });
-    const report = check({ pr, home, pinned, exec, repo });
+    gh(`repos/${repo}/statuses/${s.sha}`, { method: "POST", body: { state: "pending", context: CONTEXT, description: "checking on the W540: req_gate, full test suite, changed-line coverage" } });
+    const report = check({ pr, home, pinned, exec: run, repo, beat });
     const status = statusFromReport(report);
-    api(`repos/${repo}/statuses/${s.sha}`, { method: "POST", body: status });
+    gh(`repos/${repo}/statuses/${s.sha}`, { method: "POST", body: status });
     log(`PR #${s.pr} ${s.sha.slice(0, 12)} ${status.state}: ${status.description}${report.problems && report.problems.length > 1 ? ` | all: ${report.problems.join(" | ")}` : ""}`);
     done.push({ ...s, state: status.state, description: status.description });
   }
@@ -124,22 +186,31 @@ export function logTo(home) {
   return (line) => appendFileSync(join(dir, "poster.log"), `${new Date().toISOString()} ${line}\n`);
 }
 
-/** The service: state file, then cycles forever (or once). sleep is injected for tests. */
-export async function main(argv, { cycleFn = cycle, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pid = process.pid, now = () => new Date() } = {}) {
+/** The service: state file, then cycles forever (or once). sleep is injected for tests. A heartbeat is written before every call and every idle wait (REQ-G004.AC3). */
+export async function main(argv, { cycleFn = cycle, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), pid = process.pid, now = () => new Date(), env = process.env } = {}) {
   const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
   const home = opt("--home");
-  if (!home) { console.error("usage: node scripts/status-poster.mjs --home <state folder> [--once] [--interval <seconds>]"); return 2; }
+  if (!home) { console.error("usage: node scripts/status-poster.mjs --home <state folder> [--once] [--interval <seconds>] [--pinned <folder>]"); return 2; }
   const interval = Number(opt("--interval") || 60) * 1000;
+  const pinned = opt("--pinned");
   const log = logTo(home);
-  writeState(home, { pid, startedAt: now().toISOString(), context: CONTEXT, repo: REPO });
+  const startedAt = now().toISOString();
+  writeState(home, { pid, startedAt, context: CONTEXT, repo: REPO });
   log(`poster started pid ${pid}`);
+  const stats = { cycles: 0, lastCycleAt: null };
+  let warned = false;
+  const beat = makeBeat({ home, pid, startedAt, now, stats, onError: (e) => { if (!warned) { warned = true; log(`heartbeat not written: ${scrub(String(e && e.message ? e.message : e).split(/\r?\n/)[0].slice(0, 200))}`); } } });
+  beat("start", interval + IDLE_GRACE_MS);
   for (;;) {
     try {
-      cycleFn({ home, log });
+      cycleFn({ home, log, beat, env, ...(pinned ? { pinned: resolve(pinned) } : {}) });
     } catch (e) {
-      log(`cycle error: ${String(e && e.message ? e.message : e).split(/\r?\n/)[0].slice(0, 300)}`);
+      log(`cycle error: ${scrub(String(e && e.message ? e.message : e).split(/\r?\n/)[0].slice(0, 300))}`);
     }
+    stats.cycles++;
+    stats.lastCycleAt = now().toISOString();
     if (argv.includes("--once")) return 0;
+    beat("idle", interval + IDLE_GRACE_MS);
     await sleep(interval);
   }
 }
