@@ -4,11 +4,11 @@
 // and restarts a poster judged hung. Real processes are used wherever a hang is simulated: nothing is faked about a
 // call that never answers.
 import { afterEach, describe, expect, it } from "vitest";
-import { spawn, spawnSync } from "node:child_process";
-import type { ChildProcess } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { ROOT, WAIT_MS, cleanupPosters, iso, judge, startPoster, until } from "./helpers/poster-real";
 
 // Loaded at run time so that each test fails on its own while a module does not exist yet (spec-first, REQ-G004).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -18,23 +18,20 @@ const h: any = await import("../scripts/poster-health.mjs").catch(() => ({}));
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const g: any = await import("../scripts/change-gate.mjs").catch(() => ({}));
 
-const ROOT = resolve(".");
 const REPO = "trentet/connector-connector-mcp";
 const SHA = "d".repeat(40);
 const NOW = Date.parse("2026-12-04T20:00:00Z");
-const iso = (ms: number) => new Date(ms).toISOString();
 type R = { status: number; stdout: string; stderr: string };
 const ok = (stdout = ""): R => ({ status: 0, stdout, stderr: "" });
 const pr = (n: number, ref = "feat/x") => ({ number: n, head: { sha: SHA, ref, repo: { full_name: REPO } } });
 const scratch: string[] = [];
-const kids: ChildProcess[] = [];
 const tmp = (prefix: string) => { const d = mkdtempSync(join(tmpdir(), prefix)); scratch.push(d); return d; };
 const home = () => { const d = tmp("poster-hang-"); mkdirSync(join(d, "work", ".git"), { recursive: true }); return d; };
 /** A program that ignores SIGTERM and gives up on its own after a while, so a missing limit shows as a failed assertion and not as a stuck test run. */
 const STUCK = ["-e", "process.on('SIGTERM',()=>{});setTimeout(()=>process.exit(0),3500)"];
 
 afterEach(() => {
-  for (const k of kids.splice(0)) { try { k.kill("SIGKILL"); } catch { /* already gone */ } }
+  cleanupPosters();
   for (const d of scratch.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -45,40 +42,6 @@ function fakeApi(prs: unknown[]) {
     return path.startsWith(`repos/${REPO}/pulls?`) ? prs : path.includes("/statuses?") ? [] : {};
   };
   return { api, calls };
-}
-
-/** A real poster process (scripts/status-poster.mjs) over a local origin, with a gh that never answers. */
-function startPoster(o: { limitMs: number; intervalS: number }) {
-  const git = (cwd: string, ...a: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { cwd, encoding: "utf8" });
-  const base = tmp("poster-real-");
-  const origin = join(base, "origin.git");
-  const seed = join(base, "seed");
-  const pinned = join(base, "pinned");
-  const poster = join(base, "home");
-  mkdirSync(seed);
-  git(base, "init", "--bare", "-b", "main", origin);
-  git(seed, "init", "-b", "main");
-  writeFileSync(join(seed, "a.txt"), "x");
-  git(seed, "add", "-A");
-  git(seed, "commit", "-m", "seed");
-  git(seed, "push", origin, "main");
-  git(base, "clone", "--quiet", origin, pinned);
-  const hang = join(base, "hang.mjs");
-  writeFileSync(hang, "setTimeout(() => process.exit(0), 25000);\n");
-  const child = spawn(process.execPath, [join(ROOT, "scripts", "status-poster.mjs"), "--home", poster, "--pinned", pinned, "--interval", String(o.intervalS)], {
-    env: { ...process.env, CC_POSTER_GH: JSON.stringify([process.execPath, hang]), CC_POSTER_LIMIT_MS: String(o.limitMs) },
-    stdio: "ignore",
-    windowsHide: true,
-  });
-  kids.push(child);
-  const hb = () => { try { return JSON.parse(readFileSync(join(poster, "heartbeat.json"), "utf8")); } catch { return null; } };
-  const log = () => { try { return readFileSync(join(poster, "logs", "poster.log"), "utf8"); } catch { return ""; } };
-  return { child, poster, hb, log };
-}
-async function until(f: () => boolean, ms: number) {
-  const end = Date.now() + ms;
-  while (!f() && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
-  return f();
 }
 
 describe("REQ-G004 the poster has a hard limit on every call", () => {
@@ -309,10 +272,10 @@ describe("REQ-G004 simulated hangs are recovered", () => {
   it("TC-G004-15 a real poster process whose gh never answers ends the call at the limit, logs the timeout and keeps cycling with its heartbeat advancing", async () => {
     expect(typeof p.limitFor).toBe("function");
     const s = startPoster({ limitMs: 1500, intervalS: 1 });
-    expect(await until(() => (s.log().match(/cycle error: .*timed out after 1\.5 s/g) ?? []).length >= 2, 40_000), s.log()).toBe(true);
+    expect(await until(() => (s.log().match(/cycle error: .*timed out after 1\.5 s/g) ?? []).length >= 2, WAIT_MS), s.log()).toBe(true);
     const first = s.hb();
     expect(first).toMatchObject({ pid: s.child.pid });
-    expect(await until(() => s.hb()?.cycles > first.cycles, 20_000)).toBe(true);
+    expect(await until(() => s.hb()?.cycles > first.cycles, WAIT_MS)).toBe(true);
     expect(Date.parse(s.hb().beatAt)).toBeGreaterThan(Date.parse(first.beatAt));
     expect(s.log()).not.toMatch(/gh[pousr]_|github_pat_/);
   }, 90_000);
@@ -320,25 +283,23 @@ describe("REQ-G004 simulated hangs are recovered", () => {
   it("TC-G004-16 a heartbeat left overdue by a real poster is judged hung by the real poster-health command line", async () => {
     expect(typeof h.verdict).toBe("function");
     const s = startPoster({ limitMs: 60_000, intervalS: 1 });
-    expect(await until(() => s.hb()?.phase === "gh api", 30_000)).toBe(true);
-    const started = iso(Date.now() - 5000);
+    expect(await until(() => s.hb()?.phase === "gh api", WAIT_MS)).toBe(true);
     const later = iso(Date.parse(s.hb().beatAt) + 10 * 60_000);
-    const r = spawnSync(process.execPath, [join(ROOT, "scripts", "poster-health.mjs"), "--home", s.poster, "--pid", String(s.child.pid), "--started", started, "--now", later], { encoding: "utf8" });
+    const r = judge(s, later);
     expect(r.status, r.stdout + r.stderr).toBe(3);
     expect(JSON.parse(r.stdout)).toMatchObject({ state: "hung", phase: "gh api" });
   }, 90_000);
 
   it("TC-G004-17 an idle poster and a poster inside a long call within its limit are judged healthy by the real command line", async () => {
     expect(typeof h.verdict).toBe("function");
-    const verdict = (s: ReturnType<typeof startPoster>) => spawnSync(process.execPath, [join(ROOT, "scripts", "poster-health.mjs"), "--home", s.poster, "--pid", String(s.child.pid), "--started", iso(Date.now() - 5000)], { encoding: "utf8" });
     const longCall = startPoster({ limitMs: 60_000, intervalS: 1 });
-    expect(await until(() => longCall.hb()?.phase === "gh api", 30_000)).toBe(true);
-    const a = verdict(longCall);
+    expect(await until(() => longCall.hb()?.phase === "gh api", WAIT_MS)).toBe(true);
+    const a = judge(longCall);
     expect(a.status, a.stdout).toBe(0);
     expect(JSON.parse(a.stdout)).toMatchObject({ state: "ok", phase: "gh api" });
     const idle = startPoster({ limitMs: 800, intervalS: 600 });
-    expect(await until(() => idle.hb()?.phase === "idle", 40_000), idle.log()).toBe(true);
-    const b = verdict(idle);
+    expect(await until(() => idle.hb()?.phase === "idle", WAIT_MS), idle.log()).toBe(true);
+    const b = judge(idle);
     expect(b.status, b.stdout).toBe(0);
     expect(JSON.parse(b.stdout)).toMatchObject({ state: "ok", phase: "idle" });
     expect(existsSync(join(idle.poster, "state.json"))).toBe(true);
