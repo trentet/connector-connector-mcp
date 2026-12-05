@@ -15,16 +15,38 @@ export const STARTUP_GRACE_MS = 120_000;
 /** A heartbeat written by this process cannot start before the process did (clock rounding aside). */
 const SKEW_MS = 2000;
 
-/** Writes the heartbeat atomically: a temporary file in the same folder, then a rename over the old one. */
-export function writeHeartbeat(home, heartbeat) {
+/**
+ * How long a refused rename of the heartbeat is tried again (REQ-G007.AC1). Windows refuses a rename over a file that another
+ * process has open at that moment (a reader, an antivirus scan) with EPERM, EBUSY or EACCES; such a hold lasts milliseconds.
+ * 2 s keeps a retried beat far inside the watchdog's 30 s grace (WATCH_GRACE_MS).
+ */
+export const HEARTBEAT_RETRY_MS = 2000;
+const SHARING_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * Writes the heartbeat atomically: a temporary file in the same folder, then a rename over the old one. A rename refused
+ * because another process holds the file is tried again every 10 ms for up to retryMs; any other error, or a refusal that
+ * outlasts retryMs, is thrown and the temporary file removed (REQ-G007.AC1).
+ */
+export function writeHeartbeat(home, heartbeat, { fs = { writeFileSync, renameSync, rmSync }, retryMs = HEARTBEAT_RETRY_MS, now = Date.now } = {}) {
   mkdirSync(home, { recursive: true });
   const file = join(home, HEARTBEAT_FILE);
   const tmp = `${file}.${process.pid}.tmp`;
+  const end = now() + retryMs;
   try {
-    writeFileSync(tmp, JSON.stringify(heartbeat));
-    renameSync(tmp, file);
+    fs.writeFileSync(tmp, JSON.stringify(heartbeat));
+    for (;;) {
+      try {
+        fs.renameSync(tmp, file);
+        return;
+      } catch (e) {
+        if (!SHARING_CODES.has(e && e.code) || now() > end) throw e;
+        pause(10);
+      }
+    }
   } catch (e) {
-    rmSync(tmp, { force: true });
+    fs.rmSync(tmp, { force: true });
     throw e;
   }
 }
