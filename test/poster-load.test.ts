@@ -147,9 +147,12 @@ describe("REQ-G005 a real-poster test never fails in its cleanup", () => {
 
   it("TC-G005-08 cleanup retries a locked folder and never throws when it stays locked", async () => {
     const s = startPoster({ limitMs: 60_000, intervalS: 600 });
-    let calls = 0;
-    await cleanupPosters({ rm: (...a: Parameters<typeof rmSync>) => { calls++; if (calls < 3) throw new Error("EPERM, Permission denied"); return rmSync(...a); }, retryMs: 1 });
-    expect(calls).toBe(3);
+    const tries: string[] = [];
+    // Two refusals stand in for a locked folder; every try after them is a real removal. How many real tries pass before
+    // Windows lets the folder go belongs to the machine, not to the cleanup, so the test checks the order and the end only,
+    // at the cleanup's own pace (its 5 s budget, REQ-G005.AC3).
+    await cleanupPosters({ rm: (...a: Parameters<typeof rmSync>) => { if (tries.length < 2) { tries.push("refused"); throw new Error("EPERM, Permission denied"); } tries.push("real"); return rmSync(...a); } });
+    expect(tries.slice(0, 3)).toEqual(["refused", "refused", "real"]);
     expect(existsSync((s as unknown as { base: string }).base)).toBe(false);
     const t = startPoster({ limitMs: 60_000, intervalS: 600 });
     let n = 0;
