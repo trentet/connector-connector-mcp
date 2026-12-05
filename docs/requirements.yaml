@@ -1134,8 +1134,13 @@ requirements:
     connector sign-in watcher paused 1500 ms after each sign-in and its stop() checked once a second, both by a sleep
     nothing could end, and the test waited a fixed 50 ms for the second page; under load the test's 5 s limit ran out.
     The fix corrects both causes, not the three tests: (1) a refused rename is tried again every 10 ms for up to 2 s,
-    far inside the watchdog's 30 s grace, and any other error, or a refusal that outlasts 2 s, is thrown with the
-    temporary file removed; (2) a sign-in ends stop()'s wait at once, stop() ends the watcher's pause at once, and the
+    far inside the watchdog's 30 s grace; a beat still refused when those 2 s end is not thrown away but kept, and tried
+    again every 10 ms in the background until it lands or a newer beat takes its place; a rename refused because the target itself cannot be replaced (a folder, or a
+    read-only file, at heartbeat.json) is not another process's hold, since Windows gives both the same error code, and is
+    thrown at once so that the poster logs it (the first version threw it away
+    after 2 s, and the W540 run of that version on 5 Dec 2026 at 4:16 AM CST, under the load of the whole suite, still
+    lost 1 of 200 beats with EPERM, so a time window alone narrows the loss but does not end it); any other error is
+    thrown at once with the temporary file removed; (2) a sign-in ends stop()'s wait at once, stop() ends the watcher's pause at once, and the
     tests wait on the sign-in itself.
   prior_art: >
     Searched 5 Dec 2026 before this entry. (a) This repository: scripts/poster-health.mjs (writeHeartbeat, atomic
@@ -1147,12 +1152,13 @@ requirements:
     briefly; the 2 s window follows that practice. (d) Owner words in this ledger: REQ-U012 (the root cause is corrected,
     not only the specific thing).
   acceptance:
-  - {id: REQ-G007.AC1, text: "writeHeartbeat tries a rename refused with EPERM, EBUSY or EACCES again every 10 ms for up to 2 s (HEARTBEAT_RETRY_MS) and the beat lands; any other error, or a refusal that outlasts 2 s, is thrown at once with the temporary file removed; 200 real beats written while another process reads heartbeat.json without pause all land."}
+  - {id: REQ-G007.AC1, text: "writeHeartbeat tries a rename refused with EPERM, EBUSY or EACCES again every 10 ms for up to 2 s (HEARTBEAT_RETRY_MS) and the beat lands; a beat still refused when the 2 s end is not thrown but kept and tried again every 10 ms in the background until it lands, and a newer beat replaces the one kept; a refusal where a folder or a read-only file sits at heartbeat.json, and any other error, is thrown at once with the temporary file removed; no beat of 200 real beats written while another process reads heartbeat.json without pause is thrown away, and the last one lands."}
   - {id: REQ-G007.AC2, text: "watchLogin's stop() returns as soon as a sign-in lands, without waiting out the 1500 ms pause after a sign-in or its next one-second check, and ends the watcher's pause at once; the sign-in tests wait for the sign-in itself, never for a fixed time."}
   test_cases:
   - {id: TC-G007-01, ac: REQ-G007.AC1, kind: positive, test: "test/heartbeat-retry.test.ts > TC-G007-01 a rename refused with EPERM, EBUSY or EACCES while another process holds the file is tried again and the beat lands"}
-  - {id: TC-G007-02, ac: REQ-G007.AC1, kind: negative, test: "test/heartbeat-retry.test.ts > TC-G007-02 a rename still refused when the retry window ends, or refused for another reason, is thrown at once and leaves no temporary file"}
-  - {id: TC-G007-03, ac: REQ-G007.AC1, kind: edge, test: "test/heartbeat-retry.test.ts > TC-G007-03 every real heartbeat lands while another process reads heartbeat.json without pause"}
+  - {id: TC-G007-02, ac: REQ-G007.AC1, kind: negative, test: "test/heartbeat-retry.test.ts > TC-G007-02 a rename refused for a reason other than another process holding the file, a folder or a read-only file at heartbeat.json included, is thrown at once and leaves no temporary file"}
+  - {id: TC-G007-03, ac: REQ-G007.AC1, kind: edge, test: "test/heartbeat-retry.test.ts > TC-G007-03 no real heartbeat is thrown away and the last one lands while another process reads heartbeat.json without pause"}
+  - {id: TC-G007-07, ac: REQ-G007.AC1, kind: edge, test: "test/heartbeat-retry.test.ts > TC-G007-07 a beat still refused when the 2 s end is kept and tried again every 10 ms until it lands, a newer beat replaces it, and one refused for another reason is dropped"}
   - {id: TC-G007-04, ac: REQ-G007.AC2, kind: positive, test: "test/oauth-login.test.ts > TC-G007-04 stop() returns as soon as the page is signed in, without waiting out the pause after a sign-in"}
   - {id: TC-G007-05, ac: REQ-G007.AC2, kind: negative, test: "test/oauth-login.test.ts > TC-G007-05 only acts on the connector's own origin, once per page, and waits for the sign-in itself rather than a fixed time"}
   - {id: TC-G007-06, ac: REQ-G007.AC2, kind: edge, test: "test/oauth-login.test.ts > TC-G007-06 stop() called while a sign-in is still running returns as soon as it lands, not at its next one-second check"}

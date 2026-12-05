@@ -3,7 +3,7 @@
 // The poster writes heartbeat.json in its home folder before every call and every idle wait, naming the time by which it will
 // have written the next one (mustBeatBy). A poster that is idle, or busy inside a call within its limit, is therefore told
 // apart from one that is stuck. Prints one JSON line; exit code 0 healthy, 3 hung, 2 usage.
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,21 +18,32 @@ const SKEW_MS = 2000;
 /**
  * How long a refused rename of the heartbeat is tried again (REQ-G007.AC1). Windows refuses a rename over a file that another
  * process has open at that moment (a reader, an antivirus scan) with EPERM, EBUSY or EACCES; such a hold lasts milliseconds.
- * 2 s keeps a retried beat far inside the watchdog's 30 s grace (WATCH_GRACE_MS).
+ * 2 s keeps a retried beat far inside the watchdog's 30 s grace (WATCH_GRACE_MS). A hold can outlast 2 s on a machine under
+ * heavy load (the W540 lost 1 of 200 beats that way on 5 Dec 2026), so a beat still refused then is kept and tried again in
+ * the background every 10 ms until it lands or a newer beat replaces it.
  */
 export const HEARTBEAT_RETRY_MS = 2000;
 const SHARING_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
+/** The beat kept after its retry window, per heartbeat file: the handle of its next try (REQ-G007.AC1). */
+const kept = new Map();
+const background = (f, ms) => { const t = setTimeout(f, ms); t.unref?.(); return t; };
+
 /**
  * Writes the heartbeat atomically: a temporary file in the same folder, then a rename over the old one. A rename refused
- * because another process holds the file is tried again every 10 ms for up to retryMs; any other error, or a refusal that
- * outlasts retryMs, is thrown and the temporary file removed (REQ-G007.AC1).
+ * because another process holds the file is tried again every 10 ms for up to retryMs; a beat still refused then is kept
+ * and tried again every 10 ms in the background (later) until it lands, and a newer beat replaces the one kept (cancel).
+ * Any other error is thrown and the temporary file removed (REQ-G007.AC1).
  */
-export function writeHeartbeat(home, heartbeat, { fs = { writeFileSync, renameSync, rmSync }, retryMs = HEARTBEAT_RETRY_MS, now = Date.now } = {}) {
+export function writeHeartbeat(home, heartbeat, { fs = { writeFileSync, renameSync, rmSync }, retryMs = HEARTBEAT_RETRY_MS, now = Date.now, later = background, cancel = clearTimeout } = {}) {
   mkdirSync(home, { recursive: true });
   const file = join(home, HEARTBEAT_FILE);
   const tmp = `${file}.${process.pid}.tmp`;
+  if (kept.has(file)) {
+    cancel(kept.get(file));
+    kept.delete(file);
+  }
   const end = now() + retryMs;
   try {
     fs.writeFileSync(tmp, JSON.stringify(heartbeat));
@@ -41,7 +52,11 @@ export function writeHeartbeat(home, heartbeat, { fs = { writeFileSync, renameSy
         fs.renameSync(tmp, file);
         return;
       } catch (e) {
-        if (!SHARING_CODES.has(e && e.code) || now() > end) throw e;
+        if (!SHARING_CODES.has(e && e.code) || cannotBeReplaced(fs, file)) throw e;
+        if (now() > end) {
+          keepTrying(file, tmp, fs, later);
+          return;
+        }
         pause(10);
       }
     }
@@ -49,6 +64,37 @@ export function writeHeartbeat(home, heartbeat, { fs = { writeFileSync, renameSy
     fs.rmSync(tmp, { force: true });
     throw e;
   }
+}
+
+/**
+ * A folder or a read-only file at heartbeat.json can never be replaced. Windows refuses that rename with the same code as a
+ * rename over a file another process holds, so what sits at the path tells the two apart (REQ-G007.AC1).
+ */
+function cannotBeReplaced(fs, file) {
+  try {
+    const s = (fs.statSync ?? statSync)(file);
+    return s.isDirectory() || (s.mode & 0o200) === 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Tries the kept beat again every 10 ms until it lands; one refused for another reason is dropped (the next beat writes anew). */
+function keepTrying(file, tmp, fs, later) {
+  const attempt = () => {
+    try {
+      fs.renameSync(tmp, file);
+      kept.delete(file);
+    } catch (e) {
+      if (SHARING_CODES.has(e && e.code) && !cannotBeReplaced(fs, file)) {
+        kept.set(file, later(attempt, 10));
+        return;
+      }
+      kept.delete(file);
+      fs.rmSync(tmp, { force: true });
+    }
+  };
+  kept.set(file, later(attempt, 10));
 }
 
 /** The heartbeat on disk, or null when there is none or it cannot be read. */
