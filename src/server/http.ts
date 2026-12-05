@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { announceLeaseMode } from "../browser/brokerLease.js";
 import { buildApp } from "./app.js";
 
 function loadDotEnv(file = ".env"): void {
@@ -30,4 +31,5 @@ const allowedHosts = (process.env.CC_ALLOWED_HOSTS ?? "cc.trentt.me,localhost,12
 const registryPath = path.resolve(process.env.CC_REGISTRY ?? "registry/connectors.json");
 buildApp({ token, registryPath, host, allowedHosts }).listen(port, host, () => {
   console.error(`connector-connector-mcp listening on http://${host}:${port}/mcp (health: /health), registry: ${registryPath}`);
+  announceLeaseMode(); // REQ-D021 B1: whether browser starts are brokered by the host's resource broker
 });

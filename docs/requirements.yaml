@@ -3,7 +3,7 @@
 # behaviour is not backfilled here; gate.code and gate.tools_in_scope list exactly what this ledger covers.
 gate:
   id_pattern: '\b(?:REQ-[UDG]\d{3}|ACCT-(?:\d{3}|[PCV]\d{2}))\b'
-  code: ['^src/core/signInMethod\.ts$', '^src/core/accountChoice\.ts$', '^src/core/accountRegistry\.ts$', '^src/core/accounts\.ts$', '^src/core/vaultClient\.ts$', '^src/adapters/grok\.ts$', '^src/browser/googleConsent\.ts$', '^src/core/signinHealth\.ts$', '^src/cli\.ts$', '^src/server/app\.ts$', '^src/core/runner\.ts$', '^src/adapters/grokLoginWait\.ts$', '^src/core/runJobs\.ts$', '^src/core/jobProcs\.ts$', '^src/browser/chrome\.ts$', '^src/browser/identity\.ts$', '^src/browser/signin\.ts$', '^src/adapters/types\.ts$', '^src/browser/seed\.ts$', '^scripts/req_gate\.py$', '^scripts/hooks/[^/.]+$']
+  code: ['^src/core/signInMethod\.ts$', '^src/core/accountChoice\.ts$', '^src/core/accountRegistry\.ts$', '^src/core/accounts\.ts$', '^src/core/vaultClient\.ts$', '^src/adapters/grok\.ts$', '^src/browser/googleConsent\.ts$', '^src/core/signinHealth\.ts$', '^src/cli\.ts$', '^src/server/app\.ts$', '^src/core/runner\.ts$', '^src/adapters/grokLoginWait\.ts$', '^src/core/runJobs\.ts$', '^src/core/jobProcs\.ts$', '^src/browser/chrome\.ts$', '^src/browser/identity\.ts$', '^src/browser/signin\.ts$', '^src/adapters/types\.ts$', '^src/browser/seed\.ts$', '^scripts/req_gate\.py$', '^scripts/hooks/[^/.]+$', '^src/browser/brokerLease\.ts$', '^src/browser/lanes\.ts$', '^src/server/http\.ts$']
   tests: ['^test/.+\.ts$']
   tool_files: ['^src/server/app\.ts$']
   tools_in_scope: [cc_signin, cc_run, cc_reauth]
@@ -958,6 +958,61 @@ requirements:
     platform, a non-source value, and a headerValue on an entry without header auth.
   files: [src/core/runner.ts, src/core/registry.ts, src/core/types.ts]
   decision: {quote: "what account you log into depends upon what one you are using", at: '2026-11-29', source: owner message cmsg_01M4NPL8RJUgvzRcDxinHGHCMb2tWoBsCL85d96jgfQQTa, from: REQ-U020}
+- id: REQ-U023
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-12-01'
+  source: 'owner message, 2026-12-01 07:17:38 UTC (message cmsg_01M4NPL8RJUgvzRcDxinHGHCArhA5UAeKNJdV4sYVTU2vh), the ask behind connector-placement-analysis-2026-12-01.md'
+  quotes:
+  - "you probably would wanna avoid putting two different connectors in the same machine that are known for bottlenecking resources are using a significant amount of resources."
+  implemented_by: [REQ-D021]
+- id: REQ-D021
+  kind: derived
+  status: decided
+  title: cc takes the host resource broker's browser lease before every Chrome start
+  text: >-
+    Derived from REQ-U023 through the placement analysis (section 5: "never two HEAVY ones on one host unless something
+    serializes them") and the design browser-lease-design-2026-12-01.md (contract B1 to B9), both of 1 Dec 2026.
+    cc and patchright-mcp share a host for now and both start Chrome; each has its own memory check, but two starts at the
+    same moment can both pass. With HELM_BROKER_URL and HELM_BROKER_KEY set, acquireLane asks the host's resource broker
+    for a lease (POST /v1/leases, job "cc browser session", class normal, vram_mb 0, ram_mb 1536) after claiming the lane
+    slot and before cc's own admission gate; granted goes on, queued and needs_decision wait (GET every 5 s, never answering
+    a decision), denied fails the open with the broker's reason, a wait past CC_LEASE_WAIT_MS (10 min) deletes the lease and
+    fails. A granted lease is kept alive every 30 s and deleted when the lane is released (browser close, failed launch,
+    shutdown). A broker that cannot be reached, does not answer in 3 s, answers 5xx, or refuses the key (401/403) leaves
+    the open to cc's own gate and logs "browser lease: unbrokered (<reason>)". Both settings unset: behaviour unchanged,
+    one "browser lease: off" line. The key and request bodies are never logged. ram_mb 1536 is cc's 1.5 GB free-memory
+    threshold, not a measured session size (cc has none). The serializing mechanism and every number here are NOT FROM
+    HIS WORDS: FOR HIS REVIEW.
+  acceptance:
+  - {id: REQ-D021.AC1, text: "With HELM_BROKER_URL and HELM_BROKER_KEY unset or empty, no broker call is made, a browser opens exactly as before, and one 'browser lease: off' line is logged per process."}
+  - {id: REQ-D021.AC2, text: "With both set, acquireLane sends POST {URL}/v1/leases with the x-api-key header and body {job: 'cc browser session', class: 'normal', needs: {vram_mb: 0, ram_mb: 1536}} before the admission gate; granted returns a brokered lease."}
+  - {id: REQ-D021.AC3, text: "queued and needs_decision wait, polling GET {URL}/v1/leases/:id, until granted; cc never calls /v1/decisions."}
+  - {id: REQ-D021.AC4, text: "denied, at the first answer or while waiting, fails the open with the broker's reason and frees the lane."}
+  - {id: REQ-D021.AC5, text: "A wait longer than CC_LEASE_WAIT_MS deletes the lease and fails the open."}
+  - {id: REQ-D021.AC6, text: "Connection refused, no answer within 3 s, HTTP 5xx, 401 or 403 let the open go ahead on cc's own gate and log 'browser lease: unbrokered (<reason>)'."}
+  - {id: REQ-D021.AC7, text: "A granted lease is sent a heartbeat every 30 s while it is held and none after it is released."}
+  - {id: REQ-D021.AC8, text: "The lease is deleted when the browser closes, when its launch fails, and at shutdown (SIGINT/SIGTERM); a failed release is logged and never thrown."}
+  - {id: REQ-D021.AC9, text: "A heartbeat answered 404 is logged once and the browser is not stopped."}
+  - {id: REQ-D021.AC10, text: "No log line or error carries the key or a request body."}
+  test_cases:
+  - {id: TC-D021-01, ac: REQ-D021.AC1, kind: positive, test: "test/broker-lease.test.ts > TC-D021-01 settings unset: no broker call, the lease is off and said once"}
+  - {id: TC-D021-02, ac: REQ-D021.AC1, kind: positive, test: "test/broker-lease.test.ts > TC-D021-02 settings unset: acquireLane gives a lane and calls no broker"}
+  - {id: TC-D021-03, ac: REQ-D021.AC2, kind: positive, test: "test/broker-lease.test.ts > TC-D021-03 granted: one POST with the key header and the browser body"}
+  - {id: TC-D021-04, ac: REQ-D021.AC3, kind: positive, test: "test/broker-lease.test.ts > TC-D021-04 queued, then needs_decision, then granted: polls and never answers a decision"}
+  - {id: TC-D021-05, ac: REQ-D021.AC4, kind: negative, test: "test/broker-lease.test.ts > TC-D021-05 denied fails the open with the broker's reason, at once or while waiting"}
+  - {id: TC-D021-06, ac: REQ-D021.AC5, kind: edge, test: "test/broker-lease.test.ts > TC-D021-06 a wait past the limit deletes the lease and fails"}
+  - {id: TC-D021-07, ac: REQ-D021.AC6, kind: negative, test: "test/broker-lease.test.ts > TC-D021-07 refused, silent, 5xx, 401 and 403 brokers fall back to cc's own gate and log unbrokered"}
+  - {id: TC-D021-08, ac: REQ-D021.AC7, kind: positive, test: "test/broker-lease.test.ts > TC-D021-08 heartbeat every 30 s on a fake clock, none after release"}
+  - {id: TC-D021-09, ac: REQ-D021.AC8, kind: positive, test: "test/broker-lease.test.ts > TC-D021-09 lane release deletes the lease, and a failed release is logged not thrown"}
+  - {id: TC-D021-10, ac: REQ-D021.AC8, kind: positive, test: "test/broker-lease.test.ts > TC-D021-10 a failed browser launch deletes the lease"}
+  - {id: TC-D021-11, ac: REQ-D021.AC8, kind: positive, test: "test/broker-lease.test.ts > TC-D021-11 shutdown releases every held lease, then exits"}
+  - {id: TC-D021-12, ac: REQ-D021.AC9, kind: edge, test: "test/broker-lease.test.ts > TC-D021-12 a heartbeat answered 404 is logged once and nothing is stopped"}
+  - {id: TC-D021-13, ac: REQ-D021.AC10, kind: negative, test: "test/broker-lease.test.ts > TC-D021-13 the key and the request body appear in no log line or error"}
+  - {id: TC-D021-14, ac: REQ-D021.AC2, kind: positive, test: "test/broker-lease.test.ts > TC-D021-14 through acquireLane against an HTTP fake broker: lease before admission, deleted on release"}
+  files: [src/browser/brokerLease.ts, src/browser/lanes.ts, src/server/http.ts, vitest.config.ts, test/broker-lease.test.ts]
+  decision: {quote: "avoid putting two different connectors in the same machine that are known for bottlenecking resources", at: '2026-12-01 07:17:38 UTC', source: "the owner's message cmsg_01M4NPL8RJUgvzRcDxinHGHCArhA5UAeKNJdV4sYVTU2vh; the broker lease as the serializer, its contract (browser-lease-design-2026-12-01.md B1-B9) and the numbers are NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U023}
 - id: REQ-G004
   kind: derived
   status: decided
