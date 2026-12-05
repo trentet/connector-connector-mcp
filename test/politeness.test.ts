@@ -67,7 +67,9 @@ describe("lane admission gate", () => {
     lanes(); process.env.CC_ADMIT_MAX_CPU = "101"; process.env.CC_ADMIT_MIN_FREE_GB = "0"; process.env.CC_BROWSER_CORES = "0.01";
     const a = await acquireLane({ waitMs: 5000 });
     const t = Date.now(); const b = await acquireLane({ waitMs: 5000 });
-    expect(Date.now() - t).toBeLessThan(1500); a.release(); b.release();
+    // REQ-G005: one 500 ms CPU sample plus lock files took 1634 ms on the loaded W540 (cc/req-gate on befb90e). Under
+    // 4000 ms still proves the second browser was admitted, not held until its 5000 ms wait limit.
+    expect(Date.now() - t).toBeLessThan(4000); a.release(); b.release();
   });
   it("a second browser waits for the newest one to settle before the host load is judged (no thundering herd)", async () => {
     lanes(); process.env.CC_ADMIT_MAX_CPU = "101"; process.env.CC_ADMIT_MIN_FREE_GB = "0"; process.env.CC_BROWSER_CORES = "0.01"; process.env.CC_ADMIT_SETTLE_MS = "2500";

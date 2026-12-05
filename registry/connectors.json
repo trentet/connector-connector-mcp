@@ -141,7 +141,7 @@
           "shellSecret": {
             "type": "envFile",
             "paths": [
-              "C:/Users/Trent/AppData/Local/HELM/helm-relay/production/secrets/connector.env"
+              "%LOCALAPPDATA%/HELM/helm-relay/production/secrets/connector.env"
             ],
             "key": "SHELL_MCP_SHELL_SECRET"
           }
@@ -155,14 +155,14 @@
             "shellSecret": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-relay/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-relay/production/secrets/connector.env"
               ],
               "key": "SHELL_MCP_SHELL_SECRET"
             },
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-relay/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-relay/production/secrets/connector.env"
               ],
               "key": "SHELL_MCP_BEARER_TOKEN"
             }
@@ -175,14 +175,14 @@
             "shellSecret": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-relay/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-relay/production/secrets/connector.env"
               ],
               "key": "SHELL_MCP_SHELL_SECRET"
             },
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-relay/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-relay/production/secrets/connector.env"
               ],
               "key": "SHELL_MCP_BEARER_TOKEN"
             }
@@ -195,7 +195,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/helm-relay/production/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/helm-relay/production/secrets/connector.env"
           ],
           "key": "SHELL_MCP_BEARER_TOKEN"
         }
@@ -222,7 +222,7 @@
             "queryToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/vault-mcp/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/vault-mcp/production/secrets/connector.env"
               ],
               "key": "VAULT_MCP_QUERY_TOKEN"
             }
@@ -235,7 +235,7 @@
             "queryToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/vault-mcp/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/vault-mcp/production/secrets/connector.env"
               ],
               "key": "VAULT_MCP_QUERY_TOKEN"
             }
@@ -248,7 +248,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/vault-mcp/production/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/vault-mcp/production/secrets/connector.env"
           ],
           "key": "VAULT_MCP_BEARER_TOKEN"
         }
@@ -276,7 +276,7 @@
             "queryToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/vault-mcp/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/vault-mcp/test/secrets/connector.env"
               ],
               "key": "VAULT_MCP_QUERY_TOKEN"
             }
@@ -289,7 +289,7 @@
             "queryToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/vault-mcp/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/vault-mcp/test/secrets/connector.env"
               ],
               "key": "VAULT_MCP_QUERY_TOKEN"
             }
@@ -302,7 +302,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/vault-mcp/test/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/vault-mcp/test/secrets/connector.env"
           ],
           "key": "VAULT_MCP_BEARER_TOKEN"
         }
@@ -331,7 +331,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-audio-mcp/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-audio-mcp/production/secrets/connector.env"
               ],
               "key": "HELM_MCP_BEARER_TOKEN"
             }
@@ -344,7 +344,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-audio-mcp/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-audio-mcp/production/secrets/connector.env"
               ],
               "key": "HELM_MCP_BEARER_TOKEN"
             }
@@ -357,7 +357,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/helm-audio-mcp/production/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/helm-audio-mcp/production/secrets/connector.env"
           ],
           "key": "HELM_MCP_BEARER_TOKEN"
         }
@@ -408,7 +408,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/patchright-mcp/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/patchright-mcp/production/secrets/connector.env"
               ],
               "key": "PATCHRIGHT_MCP_BEARER_TOKEN"
             }
@@ -421,7 +421,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/patchright-mcp/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/patchright-mcp/production/secrets/connector.env"
               ],
               "key": "PATCHRIGHT_MCP_BEARER_TOKEN"
             }
@@ -434,26 +434,26 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/patchright-mcp/production/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/patchright-mcp/production/secrets/connector.env"
           ],
           "key": "PATCHRIGHT_MCP_BEARER_TOKEN"
         }
       },
       "byAccount": {
-        "main": {
+        "trenterrolthomas": {
           "headerValue": {
             "type": "envFile",
             "paths": [
-              "C:/Users/Trent/AppData/Local/HELM/patchright-mcp/production/secrets/connector.env"
+              "%LOCALAPPDATA%/HELM/patchright-mcp/production/secrets/connector.env"
             ],
-            "key": "PATCHRIGHT_MCP_CALLER_TOKEN_MAIN"
+            "key": "PATCHRIGHT_MCP_CALLER_TOKEN_TRENTERROLTHOMAS"
           }
         },
         "trentfromrid": {
           "headerValue": {
             "type": "envFile",
             "paths": [
-              "C:/Users/Trent/AppData/Local/HELM/patchright-mcp/production/secrets/connector.env"
+              "%LOCALAPPDATA%/HELM/patchright-mcp/production/secrets/connector.env"
             ],
             "key": "PATCHRIGHT_MCP_CALLER_TOKEN_TRENTFROMRID"
           }
@@ -462,7 +462,7 @@
           "headerValue": {
             "type": "envFile",
             "paths": [
-              "C:/Users/Trent/AppData/Local/HELM/patchright-mcp/production/secrets/connector.env"
+              "%LOCALAPPDATA%/HELM/patchright-mcp/production/secrets/connector.env"
             ],
             "key": "PATCHRIGHT_MCP_CALLER_TOKEN_ULOSTTHEGAMERS"
           }
@@ -490,7 +490,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/roku-mcp/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/roku-mcp/production/secrets/connector.env"
               ],
               "key": "ROKU_MCP_BEARER_TOKEN"
             }
@@ -503,7 +503,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/roku-mcp/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/roku-mcp/production/secrets/connector.env"
               ],
               "key": "ROKU_MCP_BEARER_TOKEN"
             }
@@ -516,7 +516,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/roku-mcp/production/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/roku-mcp/production/secrets/connector.env"
           ],
           "key": "ROKU_MCP_BEARER_TOKEN"
         }
@@ -544,7 +544,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-secret/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-secret/production/secrets/connector.env"
               ],
               "key": "HELM_SECRET_TOKEN"
             }
@@ -557,7 +557,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/helm-secret/production/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/helm-secret/production/secrets/connector.env"
           ],
           "key": "HELM_SECRET_TOKEN"
         }
@@ -583,7 +583,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-audio-mcp/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-audio-mcp/test/secrets/connector.env"
               ],
               "key": "HELM_MCP_BEARER_TOKEN"
             }
@@ -596,7 +596,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-audio-mcp/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-audio-mcp/test/secrets/connector.env"
               ],
               "key": "HELM_MCP_BEARER_TOKEN"
             }
@@ -609,7 +609,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/helm-audio-mcp/test/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/helm-audio-mcp/test/secrets/connector.env"
           ],
           "key": "HELM_MCP_BEARER_TOKEN"
         }
@@ -657,7 +657,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-vision-mcp/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-vision-mcp/production/secrets/connector.env"
               ],
               "key": "HELM_MCP_BEARER_TOKEN"
             }
@@ -670,7 +670,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-vision-mcp/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-vision-mcp/production/secrets/connector.env"
               ],
               "key": "HELM_MCP_BEARER_TOKEN"
             }
@@ -683,7 +683,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/helm-vision-mcp/production/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/helm-vision-mcp/production/secrets/connector.env"
           ],
           "key": "HELM_MCP_BEARER_TOKEN"
         }
@@ -735,7 +735,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-vision-mcp/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-vision-mcp/test/secrets/connector.env"
               ],
               "key": "HELM_MCP_BEARER_TOKEN"
             }
@@ -748,7 +748,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-vision-mcp/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-vision-mcp/test/secrets/connector.env"
               ],
               "key": "HELM_MCP_BEARER_TOKEN"
             }
@@ -761,7 +761,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/helm-vision-mcp/test/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/helm-vision-mcp/test/secrets/connector.env"
           ],
           "key": "HELM_MCP_BEARER_TOKEN"
         }
@@ -813,7 +813,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/connector-connector-mcp/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/connector-connector-mcp/production/secrets/connector.env"
               ],
               "key": "CC_MCP_BEARER_TOKEN"
             }
@@ -826,7 +826,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/connector-connector-mcp/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/connector-connector-mcp/production/secrets/connector.env"
               ],
               "key": "CC_MCP_BEARER_TOKEN"
             }
@@ -839,7 +839,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/connector-connector-mcp/production/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/connector-connector-mcp/production/secrets/connector.env"
           ],
           "key": "CC_MCP_BEARER_TOKEN"
         }
@@ -866,7 +866,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/connector-connector-mcp/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/connector-connector-mcp/test/secrets/connector.env"
               ],
               "key": "CC_MCP_BEARER_TOKEN"
             }
@@ -879,7 +879,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/connector-connector-mcp/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/connector-connector-mcp/test/secrets/connector.env"
               ],
               "key": "CC_MCP_BEARER_TOKEN"
             }
@@ -892,7 +892,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/connector-connector-mcp/test/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/connector-connector-mcp/test/secrets/connector.env"
           ],
           "key": "CC_MCP_BEARER_TOKEN"
         }
@@ -921,7 +921,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-drive-mcp/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-drive-mcp/test/secrets/connector.env"
               ],
               "key": "HELM_MCP_BEARER_TOKEN"
             }
@@ -934,7 +934,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-drive-mcp/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-drive-mcp/test/secrets/connector.env"
               ],
               "key": "HELM_MCP_BEARER_TOKEN"
             }
@@ -947,7 +947,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/helm-drive-mcp/test/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/helm-drive-mcp/test/secrets/connector.env"
           ],
           "key": "HELM_MCP_BEARER_TOKEN"
         }
@@ -995,7 +995,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-thread-monitor/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-thread-monitor/production/secrets/connector.env"
               ],
               "key": "THREAD_MONITOR_TOKEN"
             }
@@ -1008,7 +1008,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-thread-monitor/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-thread-monitor/production/secrets/connector.env"
               ],
               "key": "THREAD_MONITOR_TOKEN"
             }
@@ -1021,7 +1021,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/helm-thread-monitor/production/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/helm-thread-monitor/production/secrets/connector.env"
           ],
           "key": "THREAD_MONITOR_TOKEN"
         }
@@ -1049,7 +1049,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-thread-monitor/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-thread-monitor/test/secrets/connector.env"
               ],
               "key": "THREAD_MONITOR_TEST_TOKEN"
             }
@@ -1062,7 +1062,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-thread-monitor/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-thread-monitor/test/secrets/connector.env"
               ],
               "key": "THREAD_MONITOR_TEST_TOKEN"
             }
@@ -1075,7 +1075,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/helm-thread-monitor/test/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/helm-thread-monitor/test/secrets/connector.env"
           ],
           "key": "THREAD_MONITOR_TEST_TOKEN"
         }
@@ -1101,7 +1101,7 @@
         "headerName": "x-api-key",
         "headerValue": {
           "type": "fileRegex",
-          "path": "C:/Users/Trent/AppData/Local/HELM/desktop-control/test/secrets/token",
+          "path": "%LOCALAPPDATA%/HELM/desktop-control/test/secrets/token",
           "pattern": "[0-9A-Za-z_-]+"
         }
       },
@@ -1124,7 +1124,7 @@
         "headerName": "x-api-key",
         "headerValue": {
           "type": "fileRegex",
-          "path": "C:/Users/Trent/AppData/Local/HELM/desktop-control/production/secrets/token",
+          "path": "%LOCALAPPDATA%/HELM/desktop-control/production/secrets/token",
           "pattern": "[0-9A-Za-z_-]+"
         }
       },
@@ -1149,7 +1149,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/patchright-mcp/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/patchright-mcp/test/secrets/connector.env"
               ],
               "key": "PATCHRIGHT_MCP_BEARER_TOKEN"
             }
@@ -1162,7 +1162,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/patchright-mcp/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/patchright-mcp/test/secrets/connector.env"
               ],
               "key": "PATCHRIGHT_MCP_BEARER_TOKEN"
             }
@@ -1175,7 +1175,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/patchright-mcp/test/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/patchright-mcp/test/secrets/connector.env"
           ],
           "key": "PATCHRIGHT_MCP_BEARER_TOKEN"
         }
@@ -1203,7 +1203,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-esxi-mcp/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-esxi-mcp/production/secrets/connector.env"
               ],
               "key": "ESXI_MCP_BEARER_TOKEN"
             }
@@ -1216,7 +1216,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/helm-esxi-mcp/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/helm-esxi-mcp/production/secrets/connector.env"
               ],
               "key": "ESXI_MCP_BEARER_TOKEN"
             }
@@ -1229,7 +1229,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/helm-esxi-mcp/production/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/helm-esxi-mcp/production/secrets/connector.env"
           ],
           "key": "ESXI_MCP_BEARER_TOKEN"
         }
@@ -1257,7 +1257,7 @@
             "queryToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/fleet-connect/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/fleet-connect/test/secrets/connector.env"
               ],
               "key": "FLEET_MCP_BEARER_TOKEN"
             }
@@ -1270,7 +1270,7 @@
             "queryToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/fleet-connect/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/fleet-connect/test/secrets/connector.env"
               ],
               "key": "FLEET_MCP_BEARER_TOKEN"
             }
@@ -1283,7 +1283,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/fleet-connect/test/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/fleet-connect/test/secrets/connector.env"
           ],
           "key": "FLEET_MCP_BEARER_TOKEN"
         }
@@ -1311,7 +1311,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/arr-mcp-connector/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/arr-mcp-connector/test/secrets/connector.env"
               ],
               "key": "ARR_MCP_BEARER_TOKEN"
             }
@@ -1324,7 +1324,7 @@
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/arr-mcp-connector/test/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/arr-mcp-connector/test/secrets/connector.env"
               ],
               "key": "ARR_MCP_BEARER_TOKEN"
             }
@@ -1337,7 +1337,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/arr-mcp-connector/test/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/arr-mcp-connector/test/secrets/connector.env"
           ],
           "key": "ARR_MCP_BEARER_TOKEN"
         }
@@ -1365,7 +1365,7 @@
             "queryToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/fleet-connect/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/fleet-connect/production/secrets/connector.env"
               ],
               "key": "FLEET_MCP_BEARER_TOKEN"
             }
@@ -1378,7 +1378,7 @@
             "queryToken": {
               "type": "envFile",
               "paths": [
-                "C:/Users/Trent/AppData/Local/HELM/fleet-connect/production/secrets/connector.env"
+                "%LOCALAPPDATA%/HELM/fleet-connect/production/secrets/connector.env"
               ],
               "key": "FLEET_MCP_BEARER_TOKEN"
             }
@@ -1391,7 +1391,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "C:/Users/Trent/AppData/Local/HELM/fleet-connect/production/secrets/connector.env"
+            "%LOCALAPPDATA%/HELM/fleet-connect/production/secrets/connector.env"
           ],
           "key": "FLEET_MCP_BEARER_TOKEN"
         }

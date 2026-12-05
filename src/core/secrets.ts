@@ -14,6 +14,19 @@ export const defaultDeps: ResolveDeps = {
   vault: getCredential,
 };
 
+/**
+ * helm-host-kit SPEC-standard-install SI-02: a hub's secrets sit under its own host's %LOCALAPPDATA%, so a token
+ * reference names %VAR%, expanded here against THIS machine. An unset variable is refused by name; a literal %VAR% path
+ * is never read.
+ */
+export function expandPath(p: string, env: NodeJS.ProcessEnv): string {
+  return p.replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (_m, n: string) => {
+    const v = env[n];
+    if (!v) throw new Error(`file path needs %${n}%, which is not set on this machine`);
+    return v.replace(/\\/g, "/");
+  });
+}
+
 function parseEnvFile(text: string, key: string): string | undefined {
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
@@ -39,7 +52,8 @@ export async function resolve(src: Source, red: Redactor, deps: ResolveDeps = de
       return v;
     }
     case "envFile": {
-      for (const p of src.paths) {
+      for (const raw of src.paths) {
+        const p = expandPath(raw, deps.env);
         const t = deps.readFile(p);
         const v = t === undefined ? undefined : parseEnvFile(t, src.key);
         if (v) { red.add(v); return v; }
@@ -47,8 +61,9 @@ export async function resolve(src: Source, red: Redactor, deps: ResolveDeps = de
       throw new Error(`key ${src.key} not found in any of ${src.paths.length} env file path(s)`);
     }
     case "fileRegex": {
-      const t = deps.readFile(src.path);
-      if (t === undefined) throw new Error(`file not found: ${src.path}`);
+      const fp = expandPath(src.path, deps.env);
+      const t = deps.readFile(fp);
+      if (t === undefined) throw new Error(`file not found: ${fp}`);
       const m = new RegExp(src.pattern).exec(t);
       const v = m?.[src.group ?? 0];
       if (!v) throw new Error(`pattern did not match in ${src.path}`);

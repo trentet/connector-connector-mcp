@@ -1228,3 +1228,44 @@ requirements:
   - {id: TC-G007-06, ac: REQ-G007.AC2, kind: edge, test: "test/oauth-login.test.ts > TC-G007-06 stop() called while a sign-in is still running returns as soon as it lands, not at its next one-second check"}
   decision: {quote: "you correct the specific thing I asked you to correct but you don\u2019t correct the actual root cause", at: '2026-12-05', source: owner correction recorded as REQ-U012 applied to the false cc/req-gate failure on pull request 122 of 5 Dec 2026 (a heartbeat lost to a reader and a sign-in test with a fixed wait), from: REQ-U012}
   files: [scripts/poster-health.mjs, src/browser/oauthLogin.ts, test/heartbeat-retry.test.ts, test/oauth-login.test.ts]
+- id: REQ-U021
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-11-29'
+  source: 'owner message in the HELM rules channel, 2026-11-29 11:08:34 (message cmsg_01M4NPL8RJUgvzRcDxinHGHC3JCaXkCFyHXd9vS5yX421U)'
+  quotes:
+  - "There is no such thing as main for accounts"
+  implemented_by: [REQ-D020]
+- id: REQ-U022
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-11-30'
+  source: 'owner message in the HELM rules channel, 2026-11-30 22:15:03 UTC (message cmsg_01M4NPL8RJUgvzRcDxinHGHC2UyHbmRSvycNAKhoqYivYx)'
+  quotes:
+  - "It has been repeatedly communicated that we need to be having all connectors usable from any applicable host, such as to have redundancy and ability to execute on multiple different hosts."
+  implemented_by: [REQ-D019]
+- id: REQ-D019
+  kind: derived
+  status: decided
+  title: A connector token reference names the hub host's own folder, expanded on the machine cc runs on
+  text: >-
+    A registry secret reference (envFile paths, fileRegex path) may name an environment variable as %VAR%, which cc
+    expands against the environment of the machine it runs on, so a hub's connector.env is found under that host's own
+    %LOCALAPPDATA%/HELM (helm-host-kit SPEC-standard-install SI-02) and cc can relink a connector from any host it is
+    installed on. An unset variable is refused by name and a literal %VAR% path is never read. The registry names no
+    one user's folder on one machine. helm-install.json describes cc for the standard HELM install
+    (SPEC-standard-install SI-05).
+  files: [src/core/secrets.ts]
+  decision: {quote: "we need to be having all connectors usable from any applicable host", at: '2026-11-30', source: owner message cmsg_01M4NPL8RJUgvzRcDxinHGHC2UyHbmRSvycNAKhoqYivYx, from: REQ-U022}
+- id: REQ-D020
+  kind: derived
+  status: decided
+  title: Accounts are named by their handle; no account is called main
+  text: >-
+    registry/accounts.json and the built-in fallback name the trenterrolthomas account by its handle, never "main",
+    and every per-account key follows the handle (Patchright's caller-token key is
+    PATCHRIGHT_MCP_CALLER_TOKEN_TRENTERROLTHOMAS, matching patchright-mcp).
+  files: [src/core/accounts.ts]
+  decision: {quote: "There is no such thing as main for accounts", at: '2026-11-29', source: owner message cmsg_01M4NPL8RJUgvzRcDxinHGHC3JCaXkCFyHXd9vS5yX421U, from: REQ-U021}

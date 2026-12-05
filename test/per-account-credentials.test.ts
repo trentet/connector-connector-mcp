@@ -60,7 +60,7 @@ describe("ACCT-C16 per-account connector credentials", () => {
   it("the shipped registry gives every listed account its own Patchright caller token, by reference only", () => {
     const reg = loadRegistry("registry/connectors.json");
     const c = reg.connectors.find((x) => x.id === "patchright-mcp")!;
-    expect(Object.keys(c.byAccount ?? {}).sort()).toEqual(["main", "trentfromrid", "ulostthegamers"]);
+    expect(Object.keys(c.byAccount ?? {}).sort()).toEqual(["trenterrolthomas", "trentfromrid", "ulostthegamers"]);
     for (const [id, o] of Object.entries(c.byAccount!)) expect(o.headerValue).toMatchObject({ type: "envFile", key: `PATCHRIGHT_MCP_CALLER_TOKEN_${id.toUpperCase()}` });
   });
 });
