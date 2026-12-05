@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { takeProfileLease } from "./profileLease.js";
 
 /**
  * The cold master profile and per-run clones of it.
@@ -46,9 +47,17 @@ export function profileInUse(dir: string): boolean {
   } catch { return false; }
 }
 
-/** Serialize master reads/writes across processes (clones and write-backs are short). */
+/**
+ * Serialize master reads/writes: first with the host's jobs through the resource manager (REQ-D022: a job may hold this
+ * profile), then across cc processes with cc-master.lock (clones and write-backs are short).
+ */
 export async function withMasterLock<T>(master: string, fn: () => T | Promise<T>, waitMs = 60_000): Promise<T> {
   fs.mkdirSync(master, { recursive: true });
+  const lease = await takeProfileLease(master);
+  try { return await withFileLock(master, fn, waitMs); } finally { await lease.release(); }
+}
+
+async function withFileLock<T>(master: string, fn: () => T | Promise<T>, waitMs: number): Promise<T> {
   const lock = path.join(master, LOCK_FILE);
   const deadline = Date.now() + waitMs;
   for (;;) {
