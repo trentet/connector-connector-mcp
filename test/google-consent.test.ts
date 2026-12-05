@@ -75,7 +75,9 @@ beforeAll(async () => {
   await new Promise<void>((r) => loopback.listen(0, "127.0.0.1", r));
   loopbackBase = `http://127.0.0.1:${(loopback.address() as AddressInfo).port}/`;
 });
-afterAll(async () => { server?.close(); loopback?.close(); await browser?.close(); });
+// REQ-G005: the verdict must not depend on how fast the W540 is; closing Chromium on a loaded host can take longer than
+// vitest's 10 s default hook limit, so this hook gets its own limit.
+afterAll(async () => { server?.close(); loopback?.close(); await browser?.close(); }, 60_000);
 
 const spec = (over: Partial<ConsentSpec["limits"]> = {}): ConsentSpec => ({ ...loadConsentSpec(), googleHosts: ["127.0.0.1"], limits: { ...loadConsentSpec().limits, settleMs: 60, overallTimeoutMs: 30_000, maxSteps: 12, twoFaGraceMs: 600, ...over } });
 const authUrl = (p = "/o/oauth2/v2/auth", extra = "") => `${base}${p}?redirect_uri=${encodeURIComponent(loopbackBase)}&state=st-1${extra}`;
