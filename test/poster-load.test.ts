@@ -147,16 +147,17 @@ describe("REQ-G005 a real-poster test never fails in its cleanup", () => {
 
   it("TC-G005-08 cleanup retries a locked folder and never throws when it stays locked", async () => {
     const s = startPoster({ limitMs: 60_000, intervalS: 600 });
-    let calls = 0;
-    // The third call removes for real; Node's own retries absorb a lock the machine holds for a moment (an indexer, a
-    // process still closing its handles), so the count below is the stand-in's two failures plus one removal, on any machine.
-    await cleanupPosters({ rm: (d: Parameters<typeof rmSync>[0]) => { calls++; if (calls < 3) throw new Error("EPERM, Permission denied"); return rmSync(d, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 }); }, retryMs: 1 });
-    expect(calls).toBe(3);
+    const tries: string[] = [];
+    // Two refusals stand in for a locked folder; every try after them is a real removal. How many real tries pass before
+    // Windows lets the folder go belongs to the machine, not to the cleanup, so the test checks the order and the end only,
+    // at the cleanup's own pace (its 5 s budget, REQ-G005.AC3).
+    await cleanupPosters({ rm: (...a: Parameters<typeof rmSync>) => { if (tries.length < 2) { tries.push("refused"); throw new Error("EPERM, Permission denied"); } tries.push("real"); return rmSync(...a); } });
+    expect(tries.slice(0, 3)).toEqual(["refused", "refused", "real"]);
     expect(existsSync((s as unknown as { base: string }).base)).toBe(false);
     const t = startPoster({ limitMs: 60_000, intervalS: 600 });
     let n = 0;
     await expect(cleanupPosters({ rm: () => { n++; throw new Error("EPERM, Permission denied"); }, retryMs: 1 })).resolves.toBeUndefined();
     expect(n).toBeGreaterThan(1);
-    rmSync((t as unknown as { base: string }).base, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
+    rmSync((t as unknown as { base: string }).base, { recursive: true, force: true });
   }, 240_000);
 });
