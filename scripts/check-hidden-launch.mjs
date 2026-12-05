@@ -23,7 +23,7 @@
 // Exit codes: 0 nothing refused; 1 something refused (listed); 2 the check itself failed, or a pinned copy drifted.
 // Paths listed one per line in .hidden-launch-ignore at a scanned root are skipped (prefix match).
 
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, existsSync, realpathSync } from 'node:fs';
 import { join, extname, relative, sep } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -301,7 +301,26 @@ function main(argv) {
   return findings.length ? 1 : 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+// SI-32 (helm-host-kit docs/SPEC-standard-install.md): compare the started path and this file's own path after both are
+// resolved through links, so a start through a linked folder (host-kit\current) runs; a start under this file's name that
+// still cannot be matched to this file fails loudly (exit 2) instead of exiting 0 having checked nothing.
+export function startDecision(metaUrl, argv1, { real = realpathSync, platform = process.platform } = {}) {
+  if (!argv1) return 'import';
+  const resolve = (p) => { try { return real(p); } catch { return null; } };
+  const selfPath = fileURLToPath(metaUrl);
+  const self = resolve(selfPath) ?? selfPath;
+  const started = resolve(argv1);
+  const norm = (p) => { const s = String(p).replace(/\\/g, '/'); return platform === 'win32' ? s.toLowerCase() : s; };
+  if (started !== null && norm(self) === norm(started)) return 'run';
+  const base = norm(argv1).split('/').pop();
+  return base === 'check-hidden-launch.mjs' ? 'refuse' : 'import';
+}
+
+const start = startDecision(import.meta.url, process.argv[1]);
+if (start === 'run') {
   try { process.exitCode = main(process.argv.slice(2)); }
   catch (e) { process.stderr.write(`check-hidden-launch: failed: ${e.message}\n`); process.exitCode = 2; }
+} else if (start === 'refuse') {
+  process.stderr.write(`check-hidden-launch: started as ${process.argv[1]}, which could not be shown to be this file (${fileURLToPath(import.meta.url)}); nothing was checked. Start it by its real path.\n`);
+  process.exitCode = 2;
 }

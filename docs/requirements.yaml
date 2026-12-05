@@ -1087,3 +1087,33 @@ requirements:
   - {id: TC-G005-08, ac: REQ-G005.AC3, kind: negative, test: "test/poster-load.test.ts > TC-G005-08 cleanup retries a locked folder and never throws when it stays locked"}
   decision: {quote: "you correct the specific thing I asked you to correct but you don\u2019t correct the actual root cause", at: '2026-12-04', source: owner correction recorded as REQ-U012 applied to the false cc/req-gate failure on pull request 118 of 4 Dec 2026 (a test that depends on machine speed), from: REQ-U012}
   files: [scripts/change-gate.mjs, scripts/status-poster.mjs, test/poster-load.test.ts, test/poster-hang.test.ts, test/helpers/poster-real.ts]
+- id: REQ-G006
+  kind: derived
+  status: decided
+  title: The pinned hidden-launch check is helm-host-kit's current release and never passes a start it did not check
+  text: >
+    npm test and step (2) of the cc/req-gate check (REQ-G003.AC2) run scripts/check-hidden-launch.mjs, a byte-for-byte
+    copy of helm-host-kit tools/check-hidden-launch.mjs whose sha256 is recorded in scripts/check-hidden-launch.sha256
+    (engineering standard E13). The copy held until 5 Dec 2026 (v0.2.1) decided whether it was started directly by
+    comparing import.meta.url with process.argv[1] as typed; started through a linked folder those differ, so it ran
+    nothing and exited 0, a pass that checked nothing (helm-host-kit SI-32, found 5 Dec 2026 on KNOTTYAI-PC through
+    host-kit\current). The copy is the v0.2.6 release, which resolves both paths through links before comparing them
+    and exits 2 when started under its own name at a path it cannot match to itself. A Windows checkout keeps the copy
+    and its sha256 file at LF line endings (.gitattributes), so the pinned comparison sees the release bytes.
+  prior_art: >
+    Searched 5 Dec 2026 before this entry: helm-host-kit pull request 29 and spec entry SI-32 (the fix, released as
+    v0.2.6); the 17 other trentet repositories that hold the pinned copy (the same update, merged 5 Dec 2026);
+    patchright-mcp, vault-mcp and arr-mcp-connector, whose .gitattributes already keep the copy at LF (same lines
+    reused here). This repository: REQ-G003.AC2 runs the check, nothing else tests the copy; this entry adds the test.
+  acceptance:
+  - {id: REQ-G006.AC1, text: "scripts/check-hidden-launch.mjs is byte for byte the release recorded in scripts/check-hidden-launch.sha256, that record names helm-host-kit v0.2.6, and .gitattributes keeps both files at LF line endings."}
+  - {id: REQ-G006.AC2, text: "Started by its own path, also through a linked folder, the copy checks the paths it is given and exits 0 when nothing is refused."}
+  - {id: REQ-G006.AC3, text: "Started under its own file name at a path it cannot show to be itself, the copy checks nothing, says so and exits 2, never 0; imported by another program it runs nothing."}
+  test_cases:
+  - {id: TC-G006-01, ac: REQ-G006.AC1, kind: positive, test: "test/hidden-launch-pin.test.ts > TC-G006-01 the copy matches the recorded sha256, the record names v0.2.6 and both files are kept at LF"}
+  - {id: TC-G006-02, ac: REQ-G006.AC2, kind: positive, test: "test/hidden-launch-pin.test.ts > TC-G006-02 started by its own path the copy checks an empty folder, writes nothing refused and exits 0"}
+  - {id: TC-G006-03, ac: REQ-G006.AC2, kind: edge, test: "test/hidden-launch-pin.test.ts > TC-G006-03 a start through a link, or in another letter case on Windows, is judged a start of this file"}
+  - {id: TC-G006-04, ac: REQ-G006.AC3, kind: negative, test: "test/hidden-launch-pin.test.ts > TC-G006-04 started as a check-hidden-launch.mjs it cannot match the copy checks nothing and exits 2"}
+  - {id: TC-G006-05, ac: REQ-G006.AC3, kind: edge, test: "test/hidden-launch-pin.test.ts > TC-G006-05 imported by another program, or with no started path, the copy runs nothing"}
+  decision: {quote: "If you need to fix something don't ask just do", at: '2026-12-05', source: owner words recorded as REQ-U009 applied to the pinned check that passed without checking (helm-host-kit SI-32), from: REQ-U009}
+  files: [scripts/check-hidden-launch.mjs, scripts/check-hidden-launch.sha256, .gitattributes, test/hidden-launch-pin.test.ts]

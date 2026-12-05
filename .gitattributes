@@ -1,2 +1,6 @@
 
 scripts/hooks/* text eol=lf
+# REQ-G006: the pinned hidden-launch check compares its own bytes with the recorded sha256, so a Windows checkout
+# must not turn its line endings into CRLF.
+scripts/check-hidden-launch.mjs text eol=lf
+scripts/check-hidden-launch.sha256 text eol=lf
