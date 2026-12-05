@@ -1087,3 +1087,80 @@ requirements:
   - {id: TC-G005-08, ac: REQ-G005.AC3, kind: negative, test: "test/poster-load.test.ts > TC-G005-08 cleanup retries a locked folder and never throws when it stays locked"}
   decision: {quote: "you correct the specific thing I asked you to correct but you don\u2019t correct the actual root cause", at: '2026-12-04', source: owner correction recorded as REQ-U012 applied to the false cc/req-gate failure on pull request 118 of 4 Dec 2026 (a test that depends on machine speed), from: REQ-U012}
   files: [scripts/change-gate.mjs, scripts/status-poster.mjs, test/poster-load.test.ts, test/poster-hang.test.ts, test/helpers/poster-real.ts]
+- id: REQ-G006
+  kind: derived
+  status: decided
+  title: The pinned hidden-launch check is helm-host-kit's current release and never passes a start it did not check
+  text: >
+    npm test and step (2) of the cc/req-gate check (REQ-G003.AC2) run scripts/check-hidden-launch.mjs, a byte-for-byte
+    copy of helm-host-kit tools/check-hidden-launch.mjs whose sha256 is recorded in scripts/check-hidden-launch.sha256
+    (engineering standard E13). The copy held until 5 Dec 2026 (v0.2.1) decided whether it was started directly by
+    comparing import.meta.url with process.argv[1] as typed; started through a linked folder those differ, so it ran
+    nothing and exited 0, a pass that checked nothing (helm-host-kit SI-32, found 5 Dec 2026 on KNOTTYAI-PC through
+    host-kit\current). The copy is the v0.2.6 release, which resolves both paths through links before comparing them
+    and exits 2 when started under its own name at a path it cannot match to itself. A Windows checkout keeps the copy
+    and its sha256 file at LF line endings (.gitattributes), so the pinned comparison sees the release bytes.
+  prior_art: >
+    Searched 5 Dec 2026 before this entry: helm-host-kit pull request 29 and spec entry SI-32 (the fix, released as
+    v0.2.6); the 17 other trentet repositories that hold the pinned copy (the same update, merged 5 Dec 2026);
+    patchright-mcp, vault-mcp and arr-mcp-connector, whose .gitattributes already keep the copy at LF (same lines
+    reused here). This repository: REQ-G003.AC2 runs the check, nothing else tests the copy; this entry adds the test.
+  acceptance:
+  - {id: REQ-G006.AC1, text: "scripts/check-hidden-launch.mjs is byte for byte the release recorded in scripts/check-hidden-launch.sha256, that record names helm-host-kit v0.2.6, and .gitattributes keeps both files at LF line endings."}
+  - {id: REQ-G006.AC2, text: "Started by its own path, also through a linked folder, the copy checks the paths it is given and exits 0 when nothing is refused."}
+  - {id: REQ-G006.AC3, text: "Started under its own file name at a path it cannot show to be itself, the copy checks nothing, says so and exits 2, never 0; imported by another program it runs nothing."}
+  test_cases:
+  - {id: TC-G006-01, ac: REQ-G006.AC1, kind: positive, test: "test/hidden-launch-pin.test.ts > TC-G006-01 the copy matches the recorded sha256, the record names v0.2.6 and both files are kept at LF"}
+  - {id: TC-G006-02, ac: REQ-G006.AC2, kind: positive, test: "test/hidden-launch-pin.test.ts > TC-G006-02 started by its own path the copy checks an empty folder, writes nothing refused and exits 0"}
+  - {id: TC-G006-03, ac: REQ-G006.AC2, kind: edge, test: "test/hidden-launch-pin.test.ts > TC-G006-03 a start through a link, or in another letter case on Windows, is judged a start of this file"}
+  - {id: TC-G006-04, ac: REQ-G006.AC3, kind: negative, test: "test/hidden-launch-pin.test.ts > TC-G006-04 started as a check-hidden-launch.mjs it cannot match the copy checks nothing and exits 2"}
+  - {id: TC-G006-05, ac: REQ-G006.AC3, kind: edge, test: "test/hidden-launch-pin.test.ts > TC-G006-05 imported by another program, or with no started path, the copy runs nothing"}
+  decision: {quote: "If you need to fix something don't ask just do", at: '2026-12-05', source: owner words recorded as REQ-U009 applied to the pinned check that passed without checking (helm-host-kit SI-32), from: REQ-U009}
+  files: [scripts/check-hidden-launch.mjs, scripts/check-hidden-launch.sha256, .gitattributes, test/hidden-launch-pin.test.ts]
+- id: REQ-G007
+  kind: derived
+  status: decided
+  title: A heartbeat survives a process that reads it, and the connector sign-in tests wait for the sign-in, not for a fixed time
+  text: >
+    Incident of 5 Dec 2026, 3:14 AM CST: the poster posted cc/req-gate failure on pull request #122 (head 8d6945e)
+    with three failed tests that the same head passed on KNOTTYAI-PC (507 tests): TC-G004-17 and TC-G005-02 (an idle
+    real poster judged unhealthy) and the connector sign-in test "only acts on the connector's own origin, once per page"
+    (timed out in 5000 ms). None of the three changed in that pull request. Two causes, each shown by a test that fails on
+    the old code. (1) writeHeartbeat replaces heartbeat.json by renaming a temporary file over it; Windows refuses that
+    rename with EPERM (or EBUSY, EACCES) while another process has the file open at that moment, and the old code threw
+    the beat away. Against a second process that reads heartbeat.json without pause, 172 of 200 real beats were lost on
+    KNOTTYAI-PC on 5 Dec 2026. The poster writes its idle beat once; the verdict command and the test both read that
+    file, so under load the one idle beat can be the one refused, and the poster is then judged with no phase. (2) The
+    connector sign-in watcher paused 1500 ms after each sign-in and its stop() checked once a second, both by a sleep
+    nothing could end, and the test waited a fixed 50 ms for the second page; under load the test's 5 s limit ran out.
+    The fix corrects both causes, not the three tests: (1) a refused rename is tried again every 10 ms for up to 2 s,
+    far inside the watchdog's 30 s grace; a beat still refused when those 2 s end is not thrown away but kept, and tried
+    again every 10 ms in the background until it lands or a newer beat takes its place; a rename refused because the target itself cannot be replaced (a folder, or a
+    read-only file, at heartbeat.json) is not another process's hold, since Windows gives both the same error code, and is
+    thrown at once so that the poster logs it (the first version threw it away
+    after 2 s, and the W540 run of that version on 5 Dec 2026 at 4:16 AM CST, under the load of the whole suite, still
+    lost 1 of 200 beats with EPERM, so a time window alone narrows the loss but does not end it); any other error is
+    thrown at once with the temporary file removed; (2) a sign-in ends stop()'s wait at once, stop() ends the watcher's pause at once, and the
+    tests wait on the sign-in itself.
+  prior_art: >
+    Searched 5 Dec 2026 before this entry. (a) This repository: scripts/poster-health.mjs (writeHeartbeat, atomic
+    rename of REQ-G003), src/browser/oauthLogin.ts (watchLogin), test/oauth-login.test.ts, test/poster-hang.test.ts and
+    test/poster-load.test.ts (REQ-G004, REQ-G005). Changed in place; nothing parallel is built. (b) The W540 poster log
+    line of 5 Dec 2026 09:14:40Z for head 8d6945e (the three failures above) and a run on KNOTTYAI-PC of the new tests
+    on the old code (5 of 6 failed, 172 of 200 beats lost). (c) Outside: graceful-fs, the file-system layer npm itself
+    uses, retries rename on EACCES and EPERM on Windows for a short window because antivirus and readers hold files
+    briefly; the 2 s window follows that practice. (d) Owner words in this ledger: REQ-U012 (the root cause is corrected,
+    not only the specific thing).
+  acceptance:
+  - {id: REQ-G007.AC1, text: "writeHeartbeat tries a rename refused with EPERM, EBUSY or EACCES again every 10 ms for up to 2 s (HEARTBEAT_RETRY_MS) and the beat lands; a beat still refused when the 2 s end is not thrown but kept and tried again every 10 ms in the background until it lands, and a newer beat replaces the one kept; a refusal where a folder or a read-only file sits at heartbeat.json, and any other error, is thrown at once with the temporary file removed; no beat of 200 real beats written while another process reads heartbeat.json without pause is thrown away, and the last one lands."}
+  - {id: REQ-G007.AC2, text: "watchLogin's stop() returns as soon as a sign-in lands, without waiting out the 1500 ms pause after a sign-in or its next one-second check, and ends the watcher's pause at once; the sign-in tests wait for the sign-in itself, never for a fixed time."}
+  test_cases:
+  - {id: TC-G007-01, ac: REQ-G007.AC1, kind: positive, test: "test/heartbeat-retry.test.ts > TC-G007-01 a rename refused with EPERM, EBUSY or EACCES while another process holds the file is tried again and the beat lands"}
+  - {id: TC-G007-02, ac: REQ-G007.AC1, kind: negative, test: "test/heartbeat-retry.test.ts > TC-G007-02 a rename refused for a reason other than another process holding the file, a folder or a read-only file at heartbeat.json included, is thrown at once and leaves no temporary file"}
+  - {id: TC-G007-03, ac: REQ-G007.AC1, kind: edge, test: "test/heartbeat-retry.test.ts > TC-G007-03 no real heartbeat is thrown away and the last one lands while another process reads heartbeat.json without pause"}
+  - {id: TC-G007-07, ac: REQ-G007.AC1, kind: edge, test: "test/heartbeat-retry.test.ts > TC-G007-07 a beat still refused when the 2 s end is kept and tried again every 10 ms until it lands, a newer beat replaces it, and one refused for another reason is dropped"}
+  - {id: TC-G007-04, ac: REQ-G007.AC2, kind: positive, test: "test/oauth-login.test.ts > TC-G007-04 stop() returns as soon as the page is signed in, without waiting out the pause after a sign-in"}
+  - {id: TC-G007-05, ac: REQ-G007.AC2, kind: negative, test: "test/oauth-login.test.ts > TC-G007-05 only acts on the connector's own origin, once per page, and waits for the sign-in itself rather than a fixed time"}
+  - {id: TC-G007-06, ac: REQ-G007.AC2, kind: edge, test: "test/oauth-login.test.ts > TC-G007-06 stop() called while a sign-in is still running returns as soon as it lands, not at its next one-second check"}
+  decision: {quote: "you correct the specific thing I asked you to correct but you don\u2019t correct the actual root cause", at: '2026-12-05', source: owner correction recorded as REQ-U012 applied to the false cc/req-gate failure on pull request 122 of 5 Dec 2026 (a heartbeat lost to a reader and a sign-in test with a fixed wait), from: REQ-U012}
+  files: [scripts/poster-health.mjs, src/browser/oauthLogin.ts, test/heartbeat-retry.test.ts, test/oauth-login.test.ts]

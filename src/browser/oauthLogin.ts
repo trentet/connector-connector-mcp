@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from "patchright";
-import { domClick, domFill, sleep } from "./dom.js";
+import { domClick, domFill } from "./dom.js";
 
 /**
  * An OAuth connector's authorization page opens in the automation Chrome when a platform's Connect step runs, with nobody
@@ -34,24 +34,31 @@ export function watchLogin(context: BrowserContext, connectorUrl: string, cred: 
   const report: LoginReport = { signedIn: 0, needsLogin: false };
   const handled = new Set<string>();
   let running = true;
+  // Pauses that stop() and a sign-in can end early (REQ-G007.AC2): wakeLoop ends the loop's pause, wakeStop ends stop()'s wait.
+  let wakeLoop = () => {};
+  let wakeStop = () => {};
+  const nap = (ms: number, onWake: (w: () => void) => void) => new Promise<void>((r) => { const t = setTimeout(r, ms); onWake(() => { clearTimeout(t); r(); }); });
   const open = () => context.pages().filter((p) => { try { const u = new URL(p.url()); return u.origin === origin && !handled.has(u.href); } catch { return false; } });
   const loop = (async () => {
     while (running) {
       for (const p of open()) {
+        if (!running) break;
         try {
           const r = await handleLoginPage(p, cred);
-          if (r === "signed-in") { handled.add(new URL(p.url()).href); report.signedIn++; await sleep(1500); }
+          if (r === "signed-in") { handled.add(new URL(p.url()).href); report.signedIn++; wakeStop(); if (running) await nap(1500, (w) => (wakeLoop = w)); }
           else if (r === "needs-login") report.needsLogin = true;
         } catch { /* page closed or navigating: next tick */ }
       }
-      await sleep(opts.pollMs ?? 1000);
+      if (running) await nap(opts.pollMs ?? 1000, (w) => (wakeLoop = w));
     }
   })();
   return {
     async stop() {
       // The popup can still be loading when the platform's Connect step returns: keep polling briefly if a connector-origin page is open and unhandled.
-      for (let i = 0; i < 8 && open().length > 0 && report.signedIn === 0; i++) await sleep(1000);
+      // A sign-in that lands ends the wait at once; stopping ends the loop's pause at once (REQ-G007.AC2).
+      for (let i = 0; i < 8 && open().length > 0 && report.signedIn === 0; i++) await nap(1000, (w) => (wakeStop = w));
       running = false;
+      wakeLoop();
       await loop;
       return report;
     },
