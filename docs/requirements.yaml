@@ -887,6 +887,63 @@ requirements:
   - Fucking fix it
   - That is a goddamn fucking random break in my eyes because it fucking broke when it was working before.
   implemented_by: [REQ-D018]
+- id: REQ-U024
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-12-05'
+  source: >
+    The owner's messages of 5 Dec 2026 in the HELM rules channel: 06:05:31 UTC in the thread backup work ("universal and
+    mandatory"), and 06:40:07 UTC naming the resource manager (repository helm-resource-broker) as the mechanism.
+  quotes:
+  - "Ideally, any automated task or reoccurring task, must be designed in such a way that it will not be disrupted by other things going on in the same environment that that is in. So this would mean that we would be designing things and ways that would not interfere with one another and we would also not be putting things on the same system that could potentially interfere with one another."
+  - "this is actually universal and it's mandatory."
+  - "enforcing programmatically that resources have to be checked out through the resource manager"
+  implemented_by: [REQ-D022]
+- id: REQ-D022
+  kind: derived
+  status: decided
+  title: cc takes a master profile from the host's resource manager before it copies or changes it
+  text: >
+    Derived from REQ-U024 (5 Dec 2026) and helm-resource-broker spec RM-04.8 and RM-02.13 (read at its main 170c66c on
+    5 Dec 2026). Scheduled jobs on a host take a browser profile through the resource manager as the resource
+    browser-profile:<profile folder> (RM-04), so two jobs never use one profile at once; cc's own runs (its server, a cc
+    command typed on the host) cloned a master and wrote rotated cookies back with no lease, so they could use a profile a
+    job held. Now withMasterLock (src/browser/profile.ts), which every clone, write-back, seed and sign-in goes through,
+    first takes browser-profile:<master folder name> (src/browser/profileLease.ts: job "cc master profile", class normal,
+    its own pid, a fresh request_key), waits while the lease is queued or awaits a decision (polled every 2 s), keeps it
+    alive every 30 s, and gives it back when the work ends; only then does it take cc's own master lock file. It does not
+    ask when the run cc is part of already holds that resource (rm-run sets HRB_LEASE_ID and HRB_LEASE_RESOURCES,
+    RM-02.13), because asking again would wait behind its own lease; when HRB_LEASE_ID is set without a readable
+    HRB_LEASE_RESOURCES it does not ask either, and says so. On only when HELM_BROKER_URL and HELM_BROKER_KEY are both set
+    (the names REQ-D021 uses). When the resource manager cannot be used (no answer within 3 s, key refused, another
+    status, an unreadable answer) the work goes ahead behind cc's own master lock and one line says so: connectors keep
+    "fail open for clients" (broker spec section 3, principle 4; its recorded conflict keeps it for direct clients until
+    the operator says otherwise). A denial stops the work with the resource manager's reason; a wait past
+    CC_PROFILE_LEASE_WAIT_MS (default 600000 ms, Claude-assigned, change on request) gives the request up and stops the
+    work. The key is never logged. The design (lease inside withMasterLock, the wait limit, failing open when the resource
+    manager cannot be used) is NOT FROM HIS WORDS: FOR HIS REVIEW.
+  acceptance:
+  - {id: REQ-D022.AC1, text: "With HELM_BROKER_URL and HELM_BROKER_KEY set, a clone asks the resource manager for browser-profile:<master folder name> before it copies anything, and gives the lease back after."}
+  - {id: REQ-D022.AC2, text: "While the lease is queued the clone copies nothing; once it is granted the clone copies."}
+  - {id: REQ-D022.AC3, text: "When HRB_LEASE_RESOURCES of the run's own lease names that resource cc asks nothing; when it names only other resources cc asks; when HRB_LEASE_ID is set without readable HRB_LEASE_RESOURCES cc asks nothing and says so."}
+  - {id: REQ-D022.AC4, text: "A denial stops the clone with the resource manager's reason, copies nothing and leaves no master lock file."}
+  - {id: REQ-D022.AC5, text: "A lease still queued past CC_PROFILE_LEASE_WAIT_MS stops the clone, copies nothing and deletes the request."}
+  - {id: REQ-D022.AC6, text: "A resource manager that cannot be reached does not stop the clone; a line says it is unbrokered and never contains the key. With the settings unset nothing is asked."}
+  - {id: REQ-D022.AC7, text: "withMasterLock (write-back, seed, sign-in) holds the lease for the whole of its work and keeps it alive with heartbeats."}
+  test_cases:
+  - {id: TC-D022-01, ac: REQ-D022.AC1, kind: positive, test: "test/profile-lease.test.ts > TC-D022-01 a clone takes browser-profile:<master folder> before it copies and gives it back after"}
+  - {id: TC-D022-02, ac: REQ-D022.AC2, kind: positive, test: "test/profile-lease.test.ts > TC-D022-02 while another job holds the profile the clone copies nothing, and copies once the lease is granted"}
+  - {id: TC-D022-03, ac: REQ-D022.AC3, kind: positive, test: "test/profile-lease.test.ts > TC-D022-03 inside a job whose own lease holds the profile, cc does not ask again"}
+  - {id: TC-D022-04, ac: REQ-D022.AC3, kind: edge, test: "test/profile-lease.test.ts > TC-D022-04 inside a job whose lease holds other resources only, cc asks for the profile"}
+  - {id: TC-D022-09, ac: REQ-D022.AC3, kind: edge, test: "test/profile-lease.test.ts > TC-D022-09 a job lease that does not say its resources: cc does not ask (it could wait on its own lease) and says so"}
+  - {id: TC-D022-05, ac: REQ-D022.AC4, kind: negative, test: "test/profile-lease.test.ts > TC-D022-05 a denial stops the clone with the resource manager's reason and copies nothing"}
+  - {id: TC-D022-06, ac: REQ-D022.AC5, kind: negative, test: "test/profile-lease.test.ts > TC-D022-06 still held past CC_PROFILE_LEASE_WAIT_MS: the clone fails, copies nothing and gives its request up"}
+  - {id: TC-D022-07, ac: REQ-D022.AC6, kind: edge, test: "test/profile-lease.test.ts > TC-D022-07 a resource manager that cannot be reached does not stop the clone, and cc says so"}
+  - {id: TC-D022-08, ac: REQ-D022.AC6, kind: positive, test: "test/profile-lease.test.ts > TC-D022-08 with HELM_BROKER_URL or HELM_BROKER_KEY unset nothing is asked and the clone works as before"}
+  - {id: TC-D022-10, ac: REQ-D022.AC7, kind: positive, test: "test/profile-lease.test.ts > TC-D022-10 every master lock holder (write-back, seed, sign-in) holds the lease for as long as it works, kept alive by heartbeats"}
+  files: [src/browser/profileLease.ts, src/browser/profile.ts, test/profile-lease.test.ts, docs/SPEC.md]
+  decision: {quote: "enforcing programmatically that resources have to be checked out through the resource manager", at: '2026-12-05 06:40 UTC', source: "the owner's message in the HELM rules channel; the design is NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U024}
 - id: REQ-D018
   kind: derived
   status: decided
