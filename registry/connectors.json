@@ -207,6 +207,82 @@
       ]
     },
     {
+      "id": "helm-relay-win-test",
+      "name": "HELM Relay (WIN-TEST)",
+      "description": "HELM Relay's second hub, on WIN-TEST: the route to KNOTTYAI-PC (a hub never runs a command on its own machine). Same server and tokens as HELM Relay; its own public name. helm-terminal-mcp docs/SPEC-relay-hub-knottyai-pc.md RH-14.",
+      "url": {
+        "type": "template",
+        "template": "https://relay-win-test.trentt.me/mcp?shell_secret={{shellSecret}}",
+        "variables": {
+          "shellSecret": {
+            "type": "envFile",
+            "paths": [
+              "%LOCALAPPDATA%/HELM/helm-relay/production/secrets/connector.env"
+            ],
+            "key": "SHELL_MCP_SHELL_SECRET"
+          }
+        }
+      },
+      "urlByPlatform": {
+        "chatgpt": {
+          "type": "template",
+          "template": "https://relay-win-test.trentt.me/mcp?shell_secret={{shellSecret}}&token={{bearerToken}}",
+          "variables": {
+            "shellSecret": {
+              "type": "envFile",
+              "paths": [
+                "%LOCALAPPDATA%/HELM/helm-relay/production/secrets/connector.env"
+              ],
+              "key": "SHELL_MCP_SHELL_SECRET"
+            },
+            "bearerToken": {
+              "type": "envFile",
+              "paths": [
+                "%LOCALAPPDATA%/HELM/helm-relay/production/secrets/connector.env"
+              ],
+              "key": "SHELL_MCP_BEARER_TOKEN"
+            }
+          }
+        },
+        "grok": {
+          "type": "template",
+          "template": "https://relay-win-test.trentt.me/mcp?shell_secret={{shellSecret}}&token={{bearerToken}}",
+          "variables": {
+            "shellSecret": {
+              "type": "envFile",
+              "paths": [
+                "%LOCALAPPDATA%/HELM/helm-relay/production/secrets/connector.env"
+              ],
+              "key": "SHELL_MCP_SHELL_SECRET"
+            },
+            "bearerToken": {
+              "type": "envFile",
+              "paths": [
+                "%LOCALAPPDATA%/HELM/helm-relay/production/secrets/connector.env"
+              ],
+              "key": "SHELL_MCP_BEARER_TOKEN"
+            }
+          }
+        }
+      },
+      "auth": {
+        "mode": "header",
+        "headerName": "x-api-key",
+        "headerValue": {
+          "type": "envFile",
+          "paths": [
+            "%LOCALAPPDATA%/HELM/helm-relay/production/secrets/connector.env"
+          ],
+          "key": "SHELL_MCP_BEARER_TOKEN"
+        }
+      },
+      "platforms": [
+        "claude",
+        "chatgpt",
+        "grok"
+      ]
+    },
+    {
       "id": "vault-mcp",
       "name": "Vault MCP",
       "description": "Private HELM credential-reference MCP endpoint: lists credential labels and mints one-time entry links. Never returns secret values. Claude uses the x-api-key header; ChatGPT and Grok use a low-privilege ?token= (non-admin tools only).",
