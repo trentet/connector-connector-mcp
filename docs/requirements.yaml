@@ -1036,12 +1036,20 @@ requirements:
     long check is told apart from a frozen one. (3) scripts/poster-health.mjs judges a heartbeat (hung when mustBeatBy
     plus the watchdog's grace has passed, or when no heartbeat from this PID has appeared within the startup grace) and
     prints the verdict as one JSON line with exit code 0 healthy, 3 hung, 2 usage. The watchdog waits for the poster to
-    exit in slices of 30 seconds (the exit itself still wakes it at once) and asks for the verdict at the end of each
+    exit in short slices (the exit itself still wakes it at once) and asks for the verdict at the end of each
     slice; on a hung verdict it checks that the process with that PID still has the start time it recorded, kills that
-    PID and its own children with taskkill /T /F, and restarts the poster 10 seconds later like after any exit. It
-    never kills anything else: not by name, not by port, never a tunnel. The 30-second slice is the regular automatic
-    check-in the owner ordered for running work (REQ-U012); it is not a data refresh, so the live-by-default rule for
-    data is untouched.
+    PID and its own children with taskkill /T /F, and restarts the poster after a short wait like after any exit. It
+    never kills anything else: not by name, not by port, never a tunnel. The slice is a check on the poster's own
+    process, not a data refresh, so the live-by-default rule for data is untouched.
+  defaults: >
+    Claude's own numbers, not the owner's words; no message of his names a time value for the poster, and he may
+    change any of them. They stand only because a time limit cannot work without one (revert of 4 Dec 2026, audit
+    row 499, docs/revert-2026-12-04-made-up-requirements.md). Call limits (scripts/status-poster.mjs LIMITS_MS):
+    gh api 60 s, git fetch 5 min, git clone 10 min, any other git call 2 min, npm ci 15 min, npm install 5 min,
+    change-gate 45 min, anything else 5 min. Heartbeat (BEAT_GRACE_MS, IDLE_GRACE_MS): mustBeatBy is the call's
+    limit plus 60 s, or the interval plus 120 s for an idle wait. Verdict (scripts/poster-health.mjs WATCH_GRACE_MS,
+    STARTUP_GRACE_MS): grace 30 s, startup grace 120 s. Watchdog (scripts/run-req-gate-poster.ps1): slices of 30 s,
+    restart 10 s after an exit.
   prior_art: >
     Searched 4 Dec 2026 before this entry. (a) This repository: scripts/status-poster.mjs (ghApi without a limit; cycle
     and checkCommit through sh()), scripts/change-gate.mjs sh() (spawnSync, 45-minute limit, default signal),
@@ -1058,11 +1066,11 @@ requirements:
     the launcher. Not reusable as they are: Windows Task Scheduler's own restart (RestartCount in the install script)
     acts only when the task's process exits, which is the same blind spot as Wait-Process.
   acceptance:
-  - {id: REQ-G004.AC1, text: "Every gh, git, npm and change-gate call the poster starts has a hard time limit and is killed with SIGKILL when it passes: gh api 60 s, git fetch 5 min, git clone 10 min, any other git call 2 min, npm ci 15 min, npm install 5 min, change-gate 45 min, anything else 5 min; the environment variable CC_POSTER_LIMIT_MS replaces every limit (tests and trials only). git runs with GIT_TERMINAL_PROMPT=0 so it never waits for a credential prompt."}
+  - {id: REQ-G004.AC1, text: "Every gh, git, npm and change-gate call the poster starts has a hard time limit, one per kind of call (gh api, git fetch, git clone, any other git call, npm ci, npm install, change-gate, anything else; values under defaults), and is killed with SIGKILL when it passes; the environment variable CC_POSTER_LIMIT_MS replaces every limit (tests and trials only). git runs with GIT_TERMINAL_PROMPT=0 so it never waits for a credential prompt."}
   - {id: REQ-G004.AC2, text: "A call that passes its limit is a failed step, not a stall: the error names the call and its limit (timed out after N s); a failed cycle is logged as a cycle error and the next cycle runs after the normal interval; a head being checked gets the failure status with a setup problem naming the step and the timeout, never a pending status left behind."}
-  - {id: REQ-G004.AC3, text: "Before every call and every idle wait the poster writes heartbeat.json in its home folder atomically, holding pid, startedAt, beatAt, phase, mustBeatBy, cycles and lastCycleAt; mustBeatBy is the call's limit plus 60 s, or the interval plus 120 s for an idle wait; an unwritable heartbeat is logged once and never stops the poster."}
-  - {id: REQ-G004.AC4, text: "scripts/poster-health.mjs judges a heartbeat: healthy while now is not past mustBeatBy plus the grace (default 30 s); hung when it is, or when no heartbeat from this PID (written after the process started) exists once the process is older than the startup grace (120 s); a heartbeat of another PID or an unreadable file is not this poster's. It prints one JSON line (verdict, reason, phase, overdue seconds) and exits 0 healthy, 3 hung, 2 usage."}
-  - {id: REQ-G004.AC5, text: "The watchdog waits for the poster in slices of 30 s (an exit wakes it at once) and asks poster-health.mjs for the verdict after each slice; on a hung verdict it logs the reason, PID and start time, confirms that the process with that PID still has the start time it recorded, kills that PID and its children with taskkill /T /F, and restarts the poster 10 s later. It never stops a process it did not start itself and never selects one by name, port or window."}
+  - {id: REQ-G004.AC3, text: "Before every call and every idle wait the poster writes heartbeat.json in its home folder atomically, holding pid, startedAt, beatAt, phase, mustBeatBy, cycles and lastCycleAt; mustBeatBy is the call's limit plus a grace, or the interval plus a longer grace for an idle wait (values under defaults); an unwritable heartbeat is logged once and never stops the poster."}
+  - {id: REQ-G004.AC4, text: "scripts/poster-health.mjs judges a heartbeat: healthy while now is not past mustBeatBy plus the grace; hung when it is, or when no heartbeat from this PID (written after the process started) exists once the process is older than the startup grace (both values under defaults); a heartbeat of another PID or an unreadable file is not this poster's. It prints one JSON line (verdict, reason, phase, overdue seconds) and exits 0 healthy, 3 hung, 2 usage."}
+  - {id: REQ-G004.AC5, text: "The watchdog waits for the poster in short slices (an exit wakes it at once) and asks poster-health.mjs for the verdict after each slice; on a hung verdict it logs the reason, PID and start time, confirms that the process with that PID still has the start time it recorded, kills that PID and its children with taskkill /T /F, and restarts the poster after a short wait (values under defaults). It never stops a process it did not start itself and never selects one by name, port or window."}
   - {id: REQ-G004.AC6, text: "Simulated hangs are recovered: a real poster process whose gh never answers ends the call at the limit, logs the timeout and keeps cycling with its heartbeat advancing; a heartbeat that stays overdue is judged hung by the real poster-health command line; a poster that is idle or running a long call within its limit is judged healthy."}
   test_cases:
   - {id: TC-G004-01, ac: REQ-G004.AC1, kind: positive, test: "test/poster-hang.test.ts > TC-G004-01 each call kind gets its own hard limit and CC_POSTER_LIMIT_MS replaces them all"}
