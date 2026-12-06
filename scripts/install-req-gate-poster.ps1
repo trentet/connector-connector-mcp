@@ -1,5 +1,6 @@
 <#
-  Installs the cc req-gate status poster on the W540 (REQ-G003.AC9): a pinned clone of main under <home>\pinned, and the
+  Installs the cc req-gate status poster on the host it is run on (REQ-G003.AC9), which must be the one
+  trentet/helm-fleet-deployments inventory/components.json names for cc-req-gate-poster (single_active: never two). A pinned clone of main under <home>\pinned, and the
   AtLogOn Scheduled Task "cc-req-gate Status Poster" that starts the watchdog hidden (helm-host-kit run-hidden.vbs, E13).
     .\scripts\install-req-gate-poster.ps1 [-Home_ C:\ProgramData\HELM\cc-req-gate] [-Start]
 #>
