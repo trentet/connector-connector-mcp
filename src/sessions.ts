@@ -124,7 +124,10 @@ const statusOf = (s: unknown) => String(s ?? "").replace(/^SESSION_STATUS_/i, ""
 
 /** DS-04: one session's live record, from GET /v1/code/sessions/<id>. */
 export function recordOf(raw: unknown, id: string, known: { thread_id: string | null; title: string } | undefined, kind: "channel" | "thread"): DuetRecord {
-  const j = ((raw as { ccr?: unknown })?.ccr ?? raw) as Record<string, unknown>;
+  // The record arrives as { response_shape: {...} } from GET /v1/code/sessions/<id> (seen live Dec 6); { ccr: {...} } is the connector tool's shape.
+  const r = (raw ?? {}) as { response_shape?: unknown; ccr?: unknown };
+  const j = (r.response_shape ?? r.ccr ?? raw ?? {}) as Record<string, unknown>;
+  const bind = (j.hearth_binding ?? {}) as Record<string, unknown>;
   const pts = (j.post_turn_summary ?? (j.external_metadata as Record<string, unknown> | undefined)?.post_turn_summary ?? {}) as Record<string, unknown>;
   const needs = typeof pts.needs_action === "string" && pts.needs_action ? pts.needs_action : null;
   const detail = typeof pts.status_detail === "string" && pts.status_detail ? pts.status_detail : null;
@@ -132,13 +135,13 @@ export function recordOf(raw: unknown, id: string, known: { thread_id: string | 
   const code = (`${needs ?? ""}\n${detail ?? ""}`.match(/\bASK-\d+\b/) ?? [null])[0];
   return {
     session_id: id,
-    thread_id: known?.thread_id ?? null,
+    thread_id: known?.thread_id ?? (typeof bind.thread_id === "string" && bind.thread_id ? bind.thread_id : null),
     title: String(j.title ?? known?.title ?? ""),
     kind,
     status_bucket: bucketOf(j.status_bucket),
-    session_status: statusOf(j.session_status),
+    session_status: statusOf(j.session_status ?? j.worker_status),
     foreground_active: typeof j.foreground_active === "boolean" ? j.foreground_active : null,
-    last_activity_at: typeof j.updated_at === "string" ? j.updated_at : null,
+    last_activity_at: typeof j.last_event_at === "string" ? j.last_event_at : typeof j.updated_at === "string" ? j.updated_at : null,
     status_category: cat,
     reason: needs ?? detail ?? cat,
     code,
