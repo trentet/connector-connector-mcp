@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { loadRegistry } from "./core/registry.js";
 import { ADAPTERS } from "./adapters/index.js";
@@ -11,6 +12,7 @@ import { transportFor } from "./core/transport.js";
 import { checkMaster, seedMaster } from "./browser/seed.js";
 import { accountMaster, loadAccounts, pickAccount, type AccountDef, type Accounts } from "./core/accounts.js";
 import { formatReport, runThreads } from "./threads.js";
+import { DEFAULT_PAGES, formatSessions, runSessions, writeReport } from "./sessions.js";
 import { PLATFORMS, type Op, type Platform } from "./core/types.js";
 
 const OPS: Op[] = ["add", "remove", "update", "list", "verify", "probe"];
@@ -23,6 +25,7 @@ cc audit --scan <repo-root> [--json]     (find per-repo registration / Google-re
 cc reauth [connector-id ...|--all] [--include-test] [--dry-run] [--only-if-older-than <days>] [--status [--warn-hours <h>] [--run-failed]] [--registry <path>] [--json]   (renew the Google OAuth token of connectors with a googleOAuth registry block; --only-if-older-than skips one renewed more recently, for a second renewer)
 cc settings <apply|verify> --account <id> [--dry-run] [--json]   (claude.ai Projects of an account: create the declared project if missing and set its instructions from the referenced file when they are empty (apply; different existing instructions are refused, never overwritten), or compare read-only (verify); prints only length and sha256 prefix, never the text)
 cc threads --account <id> [--json]                       (read-only: list the claude.ai/code threads as id, status, title, and say plainly what could and could not be read; one browser, never writes to claude.ai)
+cc sessions --account <id> --channel <session id> [--pages <n>] [--session <id> ...] [--previous <file>] [--out <file>] [--json]   (read-only: a Duet channel's thread sessions with their live status, for the thread watchdog; GET only, never writes to claude.ai)
 cc <op> [connector-id ...|--all] [--platform <claude|chatgpt|grok ...>|all] [--account <id>] [--dry-run] [--include-test] [--registry <path>] [--if-existing skip|update|fail] [--json]
 ops: ${OPS.join(", ")}`;
 
@@ -85,6 +88,29 @@ export function parseThreadsArgs(rest: string[], accounts: Accounts, env: NodeJS
     else return { error: `${THREADS_USAGE}\nunknown argument: ${a}` };
   }
   try { return { account: pickAccount(accounts, id, env, "explicit"), json }; } catch (e) { return { error: `${THREADS_USAGE}\n${(e as Error).message}` }; }
+}
+
+const SESSIONS_USAGE = "usage: cc sessions --account <id> --channel <session id> [--pages <n>] [--session <id> ...] [--previous <file>] [--out <file>] [--json]";
+export interface SessionsArgs { account: AccountDef; channel: string; pages: number; named: string[]; previous?: string; out?: string; json: boolean }
+/** `cc sessions` arguments (docs/SPEC.md section 13, DS-02). --account and --channel are required; anything unknown is an error and nothing is opened. */
+export function parseSessionsArgs(rest: string[], accounts: Accounts, env: NodeJS.ProcessEnv = process.env): SessionsArgs | { error: string } {
+  let id: string | undefined, channel: string | undefined, pages = DEFAULT_PAGES, previous: string | undefined, out: string | undefined, json = false;
+  const named: string[] = [];
+  const SID = /^(?:cse|session)_[0-9A-Za-z]{10,}$/;
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i], v = rest[i + 1];
+    const need = () => (!v || v.startsWith("--") ? `${SESSIONS_USAGE}\n${a} needs a value` : null);
+    if (a === "--json") json = true;
+    else if (a === "--account") { const e = need(); if (e) return { error: e }; id = v; i++; }
+    else if (a === "--channel") { const e = need(); if (e) return { error: e }; if (!SID.test(v)) return { error: `${SESSIONS_USAGE}\n--channel takes a session id (session_... or cse_...)` }; channel = v; i++; }
+    else if (a === "--session") { const e = need(); if (e) return { error: e }; if (!SID.test(v)) return { error: `${SESSIONS_USAGE}\n--session takes a session id (session_... or cse_...)` }; named.push(v); i++; }
+    else if (a === "--pages") { const e = need(); if (e) return { error: e }; const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 50) return { error: `${SESSIONS_USAGE}\n--pages takes a whole number from 1 to 50` }; pages = n; i++; }
+    else if (a === "--previous") { const e = need(); if (e) return { error: e }; previous = v; i++; }
+    else if (a === "--out") { const e = need(); if (e) return { error: e }; out = v; i++; }
+    else return { error: `${SESSIONS_USAGE}\nunknown argument: ${a}` };
+  }
+  if (!channel) return { error: `${SESSIONS_USAGE}\n--channel is required` };
+  try { return { account: pickAccount(accounts, id, env, "explicit"), channel, pages, named, previous, out, json }; } catch (e) { return { error: `${SESSIONS_USAGE}\n${(e as Error).message}` }; }
 }
 
 export async function main(argv: string[]): Promise<number> {
@@ -173,6 +199,20 @@ export async function main(argv: string[]): Promise<number> {
     if (pa.json) console.log(JSON.stringify(rep, null, 2));
     else for (const l of formatReport(rep)) console.log(l);
     return rep.ok ? 0 : 1;
+  }
+  if (args[0] === "sessions") {
+    const pa = parseSessionsArgs(args.slice(1), loadAccounts());
+    if ("error" in pa) { console.error(pa.error); return 2; }
+    let previous: unknown = null;
+    if (pa.previous) { try { previous = JSON.parse(fs.readFileSync(pa.previous, "utf8")); } catch { previous = null; } }
+    const { masterDir, openSession } = await import("./browser/chrome.js");
+    const { openVerifiedSession, expectedIdentity, registryIdentity } = await import("./browser/identity.js");
+    // DS-02: the sessions are read only once claude.ai shows exactly the named account signed in.
+    const rep = await runSessions({ open: async () => openVerifiedSession("claude", await registryIdentity("claude", expectedIdentity(pa.account, "claude")), () => openSession({ master: accountMaster(pa.account, masterDir()) })), account: pa.account.id, channel: pa.channel, pages: pa.pages, named: pa.named, previous });
+    if (pa.out) writeReport(pa.out, rep);
+    if (pa.json) console.log(JSON.stringify(rep, null, 2));
+    else for (const l of formatSessions(rep)) console.log(l);
+    return rep.ok && rep.errors.length === 0 ? 0 : 1;
   }
   if (args[0] === "accounts") {
     const all = loadAccounts();
