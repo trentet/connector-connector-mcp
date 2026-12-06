@@ -23,6 +23,8 @@ export interface DuetRecord {
   foreground_active: boolean | null;
   last_activity_at: string | null;
   status_category: string | null;
+  /** The model the session is set to run: `config.model` of the live record, else `session_context.model`; null when absent (WD-15 of the watchdog). */
+  model: string | null;
   reason: string | null;
   code: string | null;
 }
@@ -122,6 +124,14 @@ export function rosterFromEvents(events: unknown[]): Roster {
 const bucketOf = (b: unknown) => String(b ?? "").replace(/^SESSION_STATUS_BUCKET_/i, "").toLowerCase() || "unknown";
 const statusOf = (s: unknown) => String(s ?? "").replace(/^SESSION_STATUS_/i, "").toLowerCase() || "unknown";
 
+const modelOfRecord = (j: Record<string, unknown>): string | null => {
+  const pick = (o: unknown): string | null => {
+    const m = (o as { model?: unknown } | null | undefined)?.model;
+    return typeof m === "string" && m.trim() ? m.trim() : null;
+  };
+  return pick(j.config) ?? pick(j.session_context) ?? null;
+};
+
 /** DS-04: one session's live record, from GET /v1/code/sessions/<id>. */
 export function recordOf(raw: unknown, id: string, known: { thread_id: string | null; title: string } | undefined, kind: "channel" | "thread"): DuetRecord {
   // The record arrives as { response_shape: {...} } from GET /v1/code/sessions/<id> (seen live Dec 6); { ccr: {...} } is the connector tool's shape.
@@ -143,6 +153,7 @@ export function recordOf(raw: unknown, id: string, known: { thread_id: string | 
     foreground_active: typeof j.foreground_active === "boolean" ? j.foreground_active : null,
     last_activity_at: typeof j.last_event_at === "string" ? j.last_event_at : typeof j.updated_at === "string" ? j.updated_at : null,
     status_category: cat,
+    model: modelOfRecord(j),
     reason: needs ?? detail ?? cat,
     code,
   };

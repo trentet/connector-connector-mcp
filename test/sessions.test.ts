@@ -85,13 +85,14 @@ describe("DS-04: one session's live record", () => {
     expect(recordOf(REAL_RECORD, "session_014aaaaaaaaaaaaaaaaaaaaa", { thread_id: "cmsg_x", title: "list title" }, "thread")).toEqual({
       session_id: "session_014aaaaaaaaaaaaaaaaaaaaa", thread_id: "cmsg_x", title: "Make the list of when work may stop for you", kind: "thread",
       status_bucket: "blocked", session_status: "idle", foreground_active: false, last_activity_at: "2026-12-06T02:02:12.666235Z",
-      status_category: "need_input", reason: "Trent to confirm or correct reason 4 of 20", code: null,
+      status_category: "need_input", model: null, reason: "Trent to confirm or correct reason 4 of 20", code: null,
     });
     const coded = { ...REAL_RECORD.ccr, post_turn_summary: { status_category: "need_input", needs_action: "ASK-1: approve the production install" } };
     expect(recordOf(coded, "session_014aaaaaaaaaaaaaaaaaaaaa", undefined, "thread").code).toBe("ASK-1");
   });
   it("reads the raw record that GET /v1/code/sessions/<id> gave on his machine (wrapped in response_shape)", () => {
     const live = { response_shape: {
+      config: { model: "claude-opus-5-5[1m]", origin: "claude-in-hearth" },
       title: "Make the list of when work may stop for you", status: "active", status_bucket: "blocked", worker_status: "idle", foreground_active: false,
       last_event_at: "2026-12-06T02:12:51.319273Z", updated_at: "2026-12-06T02:12:51.360575Z",
       hearth_binding: { channel_id: "chan_x", thread_id: "cmsg_bound" },
@@ -100,7 +101,7 @@ describe("DS-04: one session's live record", () => {
     expect(recordOf(live, "session_014aaaaaaaaaaaaaaaaaaaaa", undefined, "thread")).toEqual({
       session_id: "session_014aaaaaaaaaaaaaaaaaaaaa", thread_id: "cmsg_bound", title: "Make the list of when work may stop for you", kind: "thread",
       status_bucket: "blocked", session_status: "idle", foreground_active: false, last_activity_at: "2026-12-06T02:12:51.319273Z",
-      status_category: "need_input", reason: "Trent's answer on the reworked scenarios 3 onward", code: null,
+      status_category: "need_input", model: "claude-opus-5-5[1m]", reason: "Trent's answer on the reworked scenarios 3 onward", code: null,
     });
   });
   it("a record with nothing in it still gives a full record, marked unknown", () => {
