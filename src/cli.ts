@@ -9,12 +9,13 @@ import { alertsDir, reauth, signInStatuses } from "./core/reauth.js";
 import { applyAlert, DEFAULT_WARN_HOURS, evaluateAlert } from "./core/signinHealth.js";
 import { transportFor } from "./core/transport.js";
 import { checkMaster, seedMaster } from "./browser/seed.js";
-import { accountMaster, loadAccounts, pickAccount, type AccountDef, type Accounts } from "./core/accounts.js";
+import { accountMaster, hostAccountsPath, isNewAccount, loadAccounts, pickAccount, recordAccount, type AccountDef, type Accounts } from "./core/accounts.js";
 import { formatReport, runThreads } from "./threads.js";
 import { PLATFORMS, type Op, type Platform } from "./core/types.js";
 
 const OPS: Op[] = ["add", "remove", "update", "list", "verify", "probe"];
-const USAGE = `cc accounts                               (list the accounts in registry/accounts.json: id, email, platforms, master profile)
+const USAGE = `cc accounts                               (list the accounts: id, email, platforms, master profile, and the file they come from: the host's accounts file, else the repository's seed; REQ-D023)
+  --account takes an account id or its email address; an email no accounts file lists is a new account (id = the part before the @), recorded in the host's accounts file after a confirmed cc browser signin
 cc browser signin [--account <id>] [--wait-for-vault <minutes>]   (sign the account in to claude.ai with Google, password from its vault entry; waits for the entry when it is missing)
 cc browser seed [--from-port <port>] [--account <id>]   (one-time: copy platform sign-ins from a signed-in Chrome into the account's cold master profile)
 cc browser check [--account <id>]         (clone the account's master into a throwaway browser and report which of its platforms are signed in)
@@ -177,6 +178,7 @@ export async function main(argv: string[]): Promise<number> {
   if (args[0] === "accounts") {
     const all = loadAccounts();
     const { masterDir } = await import("./browser/chrome.js");
+    console.log(`accounts from: ${all.source ?? "-"}`); // REQ-D023
     for (const a of all.accounts) console.log(`${(a.id + (a.id === all.default ? " (default)" : "")).padEnd(24)} ${(a.email ?? "-").padEnd(32)} ${a.platforms.join(",").padEnd(20)} ${accountMaster(a, masterDir())}`);
     return 0;
   }
@@ -196,6 +198,11 @@ export async function main(argv: string[]): Promise<number> {
         if (!Number.isFinite(wait) || wait < 0) { console.error("--wait-for-vault needs a number of minutes"); return 2; }
         const r = await signInAccount(acc, master, { waitForVaultMs: wait * 60_000, log: (l) => console.log(`  ${l}`) });
         console.log(`claude   ${r.status} as account ${acc.id}${r.confirmed ? ` (claude.ai confirms ${r.email})` : " (claude.ai did not say which email; the vault entry's email was used)"}`);
+        if (isNewAccount(acc)) { // REQ-D023: a new account named by its email is recorded once claude.ai confirms it
+          const file = hostAccountsPath();
+          if (!r.confirmed) { console.error(`account ${acc.id} is not recorded in ${file}: claude.ai did not confirm the sign-in`); return 1; }
+          console.log(`account  ${acc.id} ${recordAccount(acc, file) === "written" ? "recorded in" : "already listed in"} ${file}`);
+        }
         return 0;
       }
       if (sub === "seed") {

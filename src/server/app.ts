@@ -6,6 +6,7 @@ import { createMcpExpressApp } from "@modelcontextprotocol/sdk/server/express.js
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
 import { loadAccounts, type AccountDef } from "../core/accounts.js";
+import type { SignInResult } from "../browser/signin.js";
 import { loadRegistry } from "../core/registry.js";
 import { run as coreRun } from "../core/runner.js";
 import { enqueueRun, getRunJob, jobToResult, settleJob } from "../core/runJobs.js";
@@ -23,8 +24,8 @@ export interface AppOptions {
   reauthFn?: (reg: Registry, req: ReauthRequest) => Promise<ReauthResult>;
   version?: string;
   /** Injectable for tests; defaults to the real `cc browser signin`. */
-  signinFn?: (account: string | undefined, waitForVaultMs: number) => Promise<{ status: string; account: string; email?: string; confirmed: boolean }>;
-  /** Injectable for tests; defaults to registry/accounts.json. */
+  signinFn?: (account: string | undefined, waitForVaultMs: number) => Promise<{ status: string; account: string; email?: string; confirmed: boolean; recorded?: string }>;
+  /** Injectable for tests; defaults to loadAccounts() (the host's accounts file, else the seed; REQ-D023). */
   accountsPath?: string;
 }
 
@@ -51,6 +52,10 @@ function requireToken(expected: string) {
  * Tools take registry IDS only. There is deliberately no url/token/secret argument anywhere: anything passed as an MCP
  * argument lands in the calling session's context. `.strict()` makes unknown fields an error, not silently ignored.
  */
+/** REQ-D023: an account id, or the account's email address (any letter case). */
+const ACCOUNT_RE = /^(?:[a-z0-9][a-z0-9-]*|[^\s@]+@[^\s@]+\.[^\s@]+)$/;
+const ACCOUNT_BY_EMAIL = " Or name it by its email address: an email no accounts file lists is a new account (id = the part before the @), with no code change.";
+
 const runInput = z.object({
   op: z.enum(["add", "remove", "update", "verify", "list", "probe", "status"]),
   connectors: z.array(z.string().regex(/^(\*|[a-z0-9][a-z0-9-]*)$/)).max(50).default([]).describe('Registry ids, or ["*"] for all. Not used by list/probe/status.'),
@@ -58,12 +63,12 @@ const runInput = z.object({
   include_test: z.boolean().default(false).describe('With connectors ["*"], also include tier "test" connectors. Test connectors are on-demand: name them explicitly to add/remove one.'),
   dry_run: z.boolean().default(false).describe("Resolve and validate everything without touching any platform."),
   if_existing: z.enum(["skip", "update", "fail"]).optional(),
-  account: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).optional().describe("Account id from cc_list_accounts (each has its own signed-in browser). Required: without it the run is refused (ACCOUNT_NOT_AUTHORIZED); the server's default account is never used, and each platform session must show this account signed in."),
+  account: z.string().max(254).regex(ACCOUNT_RE).optional().describe("Account id from cc_list_accounts (each has its own signed-in browser). Required: without it the run is refused (ACCOUNT_NOT_AUTHORIZED); the server's default account is never used, and each platform session must show this account signed in." + ACCOUNT_BY_EMAIL + " A new account is used on the platforms of this run."),
   job_id: z.string().regex(/^run_[a-f0-9]{16}$/).optional().describe("Job id returned by a previous cc_run. Required when op is status."),
 }).strict();
 
 const signinInput = z.object({
-  account: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).optional().describe("Account id from cc_list_accounts. Required: without it the sign-in is refused (ACCOUNT_NOT_AUTHORIZED); the server's default account is never used."),
+  account: z.string().max(254).regex(ACCOUNT_RE).optional().describe("Account id from cc_list_accounts. Required: without it the sign-in is refused (ACCOUNT_NOT_AUTHORIZED); the server's default account is never used." + ACCOUNT_BY_EMAIL + " Once claude.ai confirms a new account signed in, it is recorded in the host's accounts file, so its id alone names it later."),
   wait_for_vault_minutes: z.number().finite().min(0).max(30).default(0).describe("When the account's vault entry is missing, wait this long for it to be added (0 = fail at once)."),
 }).strict();
 
@@ -89,17 +94,38 @@ export function unknownArgs(body: unknown): string[] | undefined {
   return undefined;
 }
 
-/** cc_signin's default: only the account named in the call, with its email; an owner registry entry must agree (ACCT-C01). */
-export async function defaultSigninFn(accountsPath: string | undefined, id: string | undefined, waitMs: number) {
-  const { pickAccount, accountMaster } = await import("../core/accounts.js");
-  const { assertSignInAccount } = await import("../core/accountChoice.js");
-  const all = loadAccounts(accountsPath);
-  const acc = pickAccount(all, id, process.env, "explicit");
-  await assertSignInAccount(acc);
-  const { masterDir } = await import("../browser/chrome.js");
-  const { signInAccount } = await import("../browser/signin.js");
-  const r = await signInAccount(acc, accountMaster(acc, masterDir()), { waitForVaultMs: waitMs });
-  return { status: r.status, account: acc.id, email: r.email, confirmed: r.confirmed };
+export interface SigninDeps {
+  /** The host's accounts file a new account is recorded in (default hostAccountsPath()). */
+  hostFile?: string;
+  /** The seed read when the host has no accounts file yet (default registry/accounts.json). */
+  seedFile?: string;
+  /** The base master folder (default masterDir()). */
+  masterBase?: string;
+  /** ACCT-C01 owner-registry check (default assertSignInAccount). */
+  assert?: (acc: AccountDef) => Promise<void>;
+  /** The sign-in itself (default signInAccount). */
+  signIn?: (acc: AccountDef, master: string, o: { waitForVaultMs: number }) => Promise<SignInResult>;
+}
+
+/**
+ * cc_signin's default: only the account named in the call, with its email; an owner registry entry must agree (ACCT-C01).
+ * REQ-D023: the name may be an email; a new account named that way is recorded in the host's accounts file once claude.ai confirms it.
+ */
+export async function defaultSigninFn(accountsPath: string | undefined, id: string | undefined, waitMs: number, deps: SigninDeps = {}) {
+  const { pickAccount, accountMaster, isNewAccount, recordAccount, hostAccountsPath, DEFAULT_ACCOUNTS_PATH } = await import("../core/accounts.js");
+  const hostFile = deps.hostFile ?? hostAccountsPath(), seedFile = deps.seedFile ?? DEFAULT_ACCOUNTS_PATH();
+  const all = accountsPath !== undefined ? loadAccounts(accountsPath) : loadAccounts(undefined, { hostFile, seedFile });
+  const acc = pickAccount(all, id, process.env, "explicit", ["claude"]);
+  await (deps.assert ?? (await import("../core/accountChoice.js")).assertSignInAccount)(acc);
+  const base = deps.masterBase ?? (await import("../browser/chrome.js")).masterDir();
+  const signIn = deps.signIn ?? (await import("../browser/signin.js")).signInAccount;
+  const r = await signIn(acc, accountMaster(acc, base), { waitForVaultMs: waitMs });
+  let recorded: string | undefined;
+  if (isNewAccount(acc)) {
+    if (!r.confirmed) throw new Error(`account "${acc.id}" (${acc.email}): claude.ai did not confirm the sign-in, so it is not recorded in ${hostFile}`);
+    if (recordAccount(acc, hostFile, seedFile) === "written") recorded = hostFile;
+  }
+  return { status: r.status, account: acc.id, email: r.email, confirmed: r.confirmed, ...(recorded ? { recorded } : {}) };
 }
 
 export function buildMcpServer(opts: AppOptions): McpServer {
@@ -149,10 +175,10 @@ export function buildMcpServer(opts: AppOptions): McpServer {
   );
   server.registerTool(
     "cc_list_accounts",
-    { description: "List the accounts cc works in (id, email, platforms, which is the default). Each account has its own signed-in browser; pass its id as `account` to cc_run.", inputSchema: {} },
+    { description: "List the accounts cc works in (id, email, platforms, which is the default, and the accounts file they were read from: the host's own file, else the repository's seed). Each account has its own signed-in browser; pass its id or email as `account` to cc_run.", inputSchema: {} },
     async () => {
       const all = loadAccounts(opts.accountsPath);
-      const rows = all.accounts.map((x: AccountDef) => ({ id: x.id, email: x.email, platforms: x.platforms, default: x.id === all.default, googleSignIn: !!x.signIn?.google }));
+      const rows = all.accounts.map((x: AccountDef) => ({ id: x.id, email: x.email, platforms: x.platforms, default: x.id === all.default, googleSignIn: !!x.signIn?.google, source: all.source }));
       return { content: [{ type: "text", text: JSON.stringify(rows, null, 2) }] };
     },
   );

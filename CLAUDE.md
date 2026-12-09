@@ -56,7 +56,7 @@ Promotion rule (operator, 2026-10-02): test is for development and functionality
 - `--platform` takes one or more platforms, or `all`: `--platform chatgpt grok`.
 
 ## Accounts (operator, 2026-10-19)
-cc works in several claude.ai accounts side by side: `registry/accounts.json` (data only), one cold master profile per account, `--account <id>` on every op (MCP `account`), `cc browser signin --account <id>` / `cc_signin` to sign one in from its vault entry. Never run one account's work in another account's master; never put an account's email, vault label or folder in `src/`. Design: `docs/SPEC.md` section 11.
+cc works in several claude.ai accounts side by side: the host's accounts file (`CC_ACCOUNTS_FILE`, else `accounts.json` in cc's data folder; `registry/accounts.json` only seeds it), or an email named in the call (REQ-D023), one cold master profile per account, `--account <id>` on every op (MCP `account`), `cc browser signin --account <id>` / `cc_signin` to sign one in from its vault entry. Never run one account's work in another account's master; never put an account's email, vault label or folder in `src/`. Design: `docs/SPEC.md` section 11.
 
 ## Layout
 `bin/cc.mjs` CLI · `src/core` registry/secrets/redaction/runner/reauth/transport · `src/adapters/{claude,chatgpt,grok}.ts` · `src/browser` (incl. `googleConsent.ts`) · `src/server` MCP front door ·
