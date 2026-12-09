@@ -1,4 +1,4 @@
-// @reqs ACCT-001 ACCT-C05 ACCT-C10 ACCT-C11 ACCT-C12 ACCT-C13 ACCT-C14 REQ-D002 REQ-D008
+// @reqs REQ-D023 ACCT-001 ACCT-C05 ACCT-C10 ACCT-C11 ACCT-C12 ACCT-C13 ACCT-C14 REQ-D002 REQ-D008
 import type { BrowserContext } from "patchright";
 import type { BrowserSession } from "../browser/chrome.js";
 import { watchLogin, type LoginCredential, type LoginWatcher } from "../browser/oauthLogin.js";
@@ -17,7 +17,7 @@ export interface RunnerOptions {
   deps?: ResolveDeps;
   /** Opens the browser session a platform's adapter uses; defaults to a fresh per-run Chrome on the account's master (`master` undefined = the default master). Called at most once per platform per run. */
   sessionFactory?: (platform: Platform, master?: string) => Promise<BrowserSession>;
-  /** The accounts list (injectable for tests); defaults to registry/accounts.json. */
+  /** The accounts list (injectable for tests); defaults to loadAccounts() (the host's accounts file, else the seed; REQ-D023). */
   accounts?: Accounts;
   /** How many platforms run at the same time (default CC_PLATFORM_PARALLELISM, else all of them; the lane admission gate keeps that polite, see docs/SPEC.md section 9). */
   platformParallelism?: number;
@@ -50,7 +50,7 @@ export async function run(reg: Registry, req: RunRequest, opts: RunnerOptions = 
   // ACCT-001 ACCT-C05: the run names its account; the accounts file's default and CC_ACCOUNT never choose one.
   try {
     if (!req.account) throw new AccountNotAuthorizedError("no account was specified for this run; pass the account (cc_run account, --account)");
-    const all = opts.accounts ?? loadAccounts(); acc = pickAccount(all, req.account); tag = acc.id === all.default ? {} : { account: acc.id };
+    const all = opts.accounts ?? loadAccounts(); acc = pickAccount(all, req.account, process.env, "use", req.platforms); tag = acc.id === all.default ? {} : { account: acc.id };
   }
   catch (e) { return { ok: false, items: req.platforms.map((p) => ({ connector: req.connectors.join(",") || "*", platform: p, op: req.op, status: "error" as const, detail: (e as Error).message })) }; }
   const deps = opts.deps ?? defaultDeps;

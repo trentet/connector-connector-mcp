@@ -1269,3 +1269,60 @@ requirements:
     PATCHRIGHT_MCP_CALLER_TOKEN_TRENTERROLTHOMAS, matching patchright-mcp).
   files: [src/core/accounts.ts]
   decision: {quote: "There is no such thing as main for accounts", at: '2026-11-29', source: owner message cmsg_01M4NPL8RJUgvzRcDxinHGHC3JCaXkCFyHXd9vS5yX421U, from: REQ-U021}
+- id: REQ-U025
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-12-09'
+  source: 'owner message in the masters channel, 2026-12-09 23:23:18 UTC (message cmsg_01NZj5Z5PArw8iZTkMn2sxzZ79eaF1hSFThBqwUBaagsZj)'
+  quotes:
+  - "Why the fuck are we hard coating the list of accounts that can be used on that like why are we not allowing for like it to be past as a parameter?"
+  - "Like it’s one thing for us to store information somewhere regarding what accounts we have available and it’s another thing to like basically require a code change just to add another account."
+  implemented_by: [REQ-D023]
+- id: REQ-D023
+  kind: derived
+  status: decided
+  title: An account comes from the call or from the host's own accounts file; adding or removing one never needs a code change
+  text: >-
+    Derived from REQ-U025 (9 Dec 2026). Before, cc knew only the accounts in the repository's registry/accounts.json (a
+    commit through the requirement gate to add one) and, with that file missing, one account built into src/. Now (1)
+    cc reads its accounts from the host's accounts file: CC_ACCOUNTS_FILE, else accounts.json in cc's own data folder
+    (CC_DATA_DIR, else the HELM data root); while the host has no such file, registry/accounts.json is read as the seed;
+    with neither, the list is empty. No account is built into src/. Editing the host file adds, changes or removes an
+    account with no code change and no build. (2) Every place that takes an account (cc_run account, cc_signin account,
+    --account on the command line) takes its id or its email address, in any letter case. A listed account matches by
+    id or by email. An email no file lists names a new account built from the call alone: its id is the part before the
+    @ (refused unless lower-case letters, digits and dashes once lower-cased), its master folder browser-master-<id>, its
+    Google sign-in the vault login "Google Account (<email>)" (the form every listed account uses), and its platforms the
+    platforms of the run (cc_run) or claude (sign-in, browser check and seed, settings, threads). An id that is listed
+    with another email is refused, never mixed. A bare id no file lists is refused and the error names the host file
+    and says to name the account by its email. (3) When a sign-in (cc_signin, cc browser signin) confirms such a new
+    account signed in, cc writes it to the host's accounts file, created from the seed's accounts when it does not
+    exist yet, as one replace (temporary file, then rename) and reads it back; when another writer changed the file at
+    the same moment and the account is not there, the call fails and says to run it again. After that the account's id
+    alone is enough. (4) cc_list_accounts and cc accounts say which file the list came from. Nothing about the
+    owner-registry checks (ACCT-001 to ACCT-C16) changes: the named account is still the only one used, and a sign-in
+    is still refused for a vault login whose username is not the account's email. The design (the host file's place,
+    the seed, building a new account from its email, recording it after a confirmed sign-in) is NOT FROM HIS WORDS: FOR
+    HIS REVIEW.
+  acceptance:
+  - {id: REQ-D023.AC1, text: "With a host accounts file, cc reads its accounts from that file only; without one it reads registry/accounts.json; with neither the list is empty and no account is built in."}
+  - {id: REQ-D023.AC2, text: "An account is found by its id or by its email in any letter case; an email no file lists gives a new account with id the part before the @, master browser-master-<id>, Google vault login \"Google Account (<email>)\" and the platforms of the call."}
+  - {id: REQ-D023.AC3, text: "A bare id no file lists, an email whose part before the @ is not a valid id, and an id listed with another email are refused, and nothing is opened or written."}
+  - {id: REQ-D023.AC4, text: "Recording a new account writes it to the host file (created from the seed when missing), keeps every account already there, reads it back, and writes nothing when the account is already listed."}
+  - {id: REQ-D023.AC5, text: "cc_run and cc_signin accept an email as account; cc_signin records the new account only after the sign-in is confirmed; cc_run uses a new account named by email on the platforms of the run."}
+  - {id: REQ-D023.AC6, text: "No account id, email, master folder or vault login appears in src/, and src/ builds no account of its own when no file exists."}
+  test_cases:
+  - {id: TC-D023-01, ac: REQ-D023.AC1, kind: positive, test: "test/accounts-outside-code.test.ts > TC-D023-01 the host accounts file wins over the seed, and CC_ACCOUNTS_FILE names it"}
+  - {id: TC-D023-02, ac: REQ-D023.AC1, kind: edge, test: "test/accounts-outside-code.test.ts > TC-D023-02 with no host file the seed is read, and with neither the list is empty"}
+  - {id: TC-D023-03, ac: REQ-D023.AC2, kind: positive, test: "test/accounts-outside-code.test.ts > TC-D023-03 a listed account is found by its email in any letter case"}
+  - {id: TC-D023-04, ac: REQ-D023.AC2, kind: positive, test: "test/accounts-outside-code.test.ts > TC-D023-04 an email no file lists gives a new account built from the call"}
+  - {id: TC-D023-05, ac: REQ-D023.AC3, kind: negative, test: "test/accounts-outside-code.test.ts > TC-D023-05 an unlisted bare id, a bad part before the @ and an id listed with another email are refused"}
+  - {id: TC-D023-06, ac: REQ-D023.AC4, kind: positive, test: "test/accounts-outside-code.test.ts > TC-D023-06 recording creates the host file from the seed, keeps every account and reads it back"}
+  - {id: TC-D023-07, ac: REQ-D023.AC4, kind: edge, test: "test/accounts-outside-code.test.ts > TC-D023-07 recording an account already listed writes nothing, and one listed with another email is refused"}
+  - {id: TC-D023-08, ac: REQ-D023.AC5, kind: positive, test: "test/accounts-outside-code.test.ts > TC-D023-08 cc_signin takes an email and records the new account only after a confirmed sign-in"}
+  - {id: TC-D023-09, ac: REQ-D023.AC5, kind: positive, test: "test/accounts-outside-code.test.ts > TC-D023-09 cc_run uses a new account named by email on the platforms of the run"}
+  - {id: TC-D023-10, ac: REQ-D023.AC6, kind: negative, test: "test/accounts-outside-code.test.ts > TC-D023-10 src builds no account of its own and names none"}
+  files: [src/core/accounts.ts, src/core/runner.ts, src/server/app.ts, src/cli.ts, docs/SPEC.md, test/accounts-outside-code.test.ts]
+  tools: [cc_signin, cc_run]
+  decision: {quote: "require a code change just to add another account", at: '2026-12-09 23:23 UTC', source: "the owner's message in the masters channel; the design is NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U025}

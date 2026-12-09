@@ -106,7 +106,7 @@ export interface SignInDeps { vault?: (label: string) => Promise<VaultCredential
 /** The account's vault credential: waits up to `waitMs` for the entry when it is missing, and refuses one whose username is another email. */
 export async function accountCredential(acc: AccountDef, waitMs: number, deps: SignInDeps = {}, log: (l: string) => void = () => {}): Promise<GoogleCredential> {
   const g = acc.signIn?.google;
-  if (!g) throw new Error(`account "${acc.id}" has no signIn.google entry in registry/accounts.json`);
+  if (!g) throw new Error(`account "${acc.id}" has no signIn.google entry in its accounts file`);
   let cred = await (deps.vault ?? getCredential)(g.vaultLabel);
   if (!cred?.password && waitMs > 0) {
     log(`vault entry "${g.vaultLabel}" not found yet; waiting up to ${Math.round(waitMs / 60000)} min for it (username = ${acc.email ?? "the account's email"}, password = its Google password)`);
