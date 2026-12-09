@@ -1269,3 +1269,23 @@ requirements:
     PATCHRIGHT_MCP_CALLER_TOKEN_TRENTERROLTHOMAS, matching patchright-mcp).
   files: [src/core/accounts.ts]
   decision: {quote: "There is no such thing as main for accounts", at: '2026-11-29', source: owner message cmsg_01M4NPL8RJUgvzRcDxinHGHC3JCaXkCFyHXd9vS5yX421U, from: REQ-U021}
+- id: REQ-U023
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-12-09'
+  source: 'owner message in the main chat, 2026-12-09 22:34:48 UTC (message cmsg_01XupCEpQPGJgc69otbHrLVLDZqvcMYtgy3aSPM77axZ2k)'
+  quotes:
+  - "I need you to use the connector connector in order to set up all of our connectors onto a new account that I created gorgaroth23@gmail.com. It will need to be added to vault as a Google login."
+  implemented_by: [REQ-D021]
+- id: REQ-D021
+  kind: derived
+  status: decided
+  title: Every account in the accounts file signs in with its own Google vault login and its own master
+  text: >-
+    An account is added to cc by a data entry in registry/accounts.json, never by code. Every entry that signs in with
+    Google names the vault entry "Google Account (<its email>)", the Google login the owner keeps in the vault for that
+    email; every account except the default one has its own master folder "browser-master-<its id>". The checked-in file
+    is tested for both, so an account added as data is ready for cc_signin and cc_run with its own id.
+  files: [registry/accounts.json]
+  decision: {quote: "set up all of our connectors onto a new account that I created gorgaroth23@gmail.com. It will need to be added to vault as a Google login", at: '2026-12-09', source: owner message cmsg_01XupCEpQPGJgc69otbHrLVLDZqvcMYtgy3aSPM77axZ2k, from: REQ-U023}

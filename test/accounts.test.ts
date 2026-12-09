@@ -42,6 +42,13 @@ describe("accounts file", () => {
     expect(accountMaster(ACC.accounts[0], def)).toBe(def);
     expect(accountMaster(ACC.accounts[1], def)).toBe(path.join("base", "browser-master-second"));
   });
+  it("REQ-D021: every Google sign-in names the vault login for its own email, and every non-default account has its own master", () => {
+    const a = loadAccounts();
+    for (const x of a.accounts) {
+      if (x.signIn?.google) expect(x.signIn.google.vaultLabel).toBe(`Google Account (${x.email})`);
+      if (x.id !== a.default) expect(x.master).toBe(`browser-master-${x.id}`);
+    }
+  });
   it("no account email or non-default account id appears in src/ (account facts are data)", () => {
     const a = loadAccounts();
     const terms = a.accounts.flatMap((x) => [x.email, x.id === a.default ? undefined : x.id, x.master, x.signIn?.google?.vaultLabel]).filter((t): t is string => !!t);

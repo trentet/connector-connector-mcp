@@ -34,6 +34,14 @@
           }
         ]
       }
+    },
+    {
+      "id": "gorgaroth23",
+      "description": "claude.ai account (added 2026-12-09)",
+      "email": "gorgaroth23@gmail.com",
+      "platforms": ["claude"],
+      "master": "browser-master-gorgaroth23",
+      "signIn": { "google": { "vaultLabel": "Google Account (gorgaroth23@gmail.com)" } }
     }
   ]
 }
