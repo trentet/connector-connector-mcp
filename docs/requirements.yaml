@@ -1326,3 +1326,26 @@ requirements:
   files: [src/core/accounts.ts, src/core/runner.ts, src/server/app.ts, src/cli.ts, docs/SPEC.md, test/accounts-outside-code.test.ts]
   tools: [cc_signin, cc_run]
   decision: {quote: "require a code change just to add another account", at: '2026-12-09 23:23 UTC', source: "the owner's message in the masters channel; the design is NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U025}
+
+- id: REQ-U026
+  kind: user
+  status: decided
+  scope: universal
+  date: "2026-11-25"
+  source: "Owner ChatGPT conversation, Walmart shipment and Vault redesign"
+  quotes:
+  - "Remember that you can have multiple websites for one account so it should literally just be the normal credential ad and then have the ability to select a number of websites or even add a new one and it must be possible to edit the list of websites."
+  - "Fix it"
+  implemented_by: [ACCT-C17]
+- id: ACCT-C17
+  kind: derived
+  status: decided
+  title: Verify signed credential-to-website associations
+  text: >
+    When the owner selects websites on the unified Vault credential form, verify the v4 signature including
+    credential ID, site, caller, account and sign-in method. Refuse an altered signature, missing linked item,
+    wrong account or another credential ID before filling; use the signed site method instead of the credential default.
+    Preserve existing legacy signature verification and account checks. Caller-specific signed records take precedence for the actual configured account, with no fallback after a tampered record.
+  files: [src/core/accountRegistry.ts, src/core/accountChoice.ts, src/adapters/grok.ts]
+  tests: [test/signed-website-association.test.ts]
+  decision: {quote: "Fix it", at: "2026-11-25", source: "owner ChatGPT conversation", from: REQ-U026}

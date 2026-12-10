@@ -30,7 +30,7 @@ export interface SeedOptions {
 export async function verifySeedSource(account: SeedAccount, read: (platform: string) => Promise<SeenIdentity>, deps: ChoiceDeps = {}): Promise<void> {
   if (!account.email) throw new AccountNotAuthorizedError(`account ${account.id} has no email to verify the source browser against; nothing was copied`);
   if (!account.platforms.length) throw new AccountNotAuthorizedError(`account ${account.id} lists no platforms; nothing was copied`);
-  for (const p of account.platforms) assertSameIdentity(p, await registryIdentity(p, expectedIdentity(account, p), deps), await read(p).catch(() => undefined)); // ACCT-C10 ACCT-C11
+  for (const p of account.platforms) assertSameIdentity(p, await registryIdentity(p, expectedIdentity(account, p), {...deps,caller:account.id}), await read(p).catch(() => undefined)); // ACCT-C10 ACCT-C11
 }
 
 /**

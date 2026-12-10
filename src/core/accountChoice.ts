@@ -25,10 +25,11 @@ export class AccountMismatchError extends Error {
   }
 }
 
-export interface VaultLoginRef { label: string; method?: string }
+export interface VaultLoginRef { label: string; id?: string; method?: string }
 
 export interface ChoiceDeps {
-  lookup?: (service: string) => Promise<Lookup>;
+  lookup?: (service: string, caller?: string) => Promise<Lookup>;
+  caller?: string;
   /** ACCT-C13: vault logins for this account on this service (label and method only; never a secret). */
   listVaultLogins?: (account: string, service: string) => Promise<VaultLoginRef[]>;
 }
@@ -75,12 +76,16 @@ export function expectedIdentity(acc: { email?: string; loginProvider?: Partial<
  * ACCT-C11: returns the sign-in method the owner recorded with it. ACCT-C12: an older entry signed without one
  * (incomplete) still names its account; it simply records no method (the entry's own method is settled on pull).
  */
-async function registryAgrees(service: string, expected: string, deps: ChoiceDeps): Promise<string | undefined> {
-  const lookup = await (deps.lookup ?? ((s: string) => lookupAccount(s)))(service);
+async function verifiedRegistry(service: string, expected: string, deps: ChoiceDeps): Promise<Lookup> {
+  const lookup = await (deps.lookup ?? ((s: string, caller?: string) => lookupAccount(s,undefined,caller)))(service,deps.caller);
   if (lookup.status === "tampered") throw new AccountNotAuthorizedError(`the account authorization for ${lookup.service} is invalid (${lookup.reason}); refusing`);
   if ((lookup.status === "authorized" || lookup.status === "incomplete") && lookup.account !== normAccount(expected)) {
     throw new AccountMismatchError(`the account specified for this run is not the one the owner named for ${lookup.service}; refusing`);
   }
+  return lookup;
+}
+async function registryAgrees(service: string, expected: string, deps: ChoiceDeps): Promise<string | undefined> {
+  const lookup = await verifiedRegistry(service,expected,deps);
   return lookup.status === "authorized" ? lookup.signInMethod : undefined;
 }
 
@@ -139,9 +144,10 @@ export function resolveVaultLoginMethod(entries: readonly VaultLoginRef[], regis
 export async function registryIdentity(platform: string, base: ExpectedIdentity, deps: ChoiceDeps = {}): Promise<ExpectedIdentity> {
   if (!normAccount(base.email)) return { email: base.email }; // refused by the identity check itself
   const service = PLATFORM_SERVICE[platform] ?? platform;
-  const recorded = await registryAgrees(service, base.email!, deps);
+  const binding = await verifiedRegistry(service,base.email!,deps);
+  const recorded = binding.status === "authorized" ? binding.signInMethod : undefined;
   const entries = await (deps.listVaultLogins ?? defaultVaultLogins)(base.email!, service);
-  const provider = resolveVaultLoginMethod(entries, recorded);
+  const provider = binding.status === "authorized" && binding.credentialId ? binding.signInMethod : resolveVaultLoginMethod(entries, recorded);
   const own = base.provider?.trim().toLowerCase();
   if (provider && own && provider !== own) throw new AccountMismatchError(`the login method in accounts.json for ${platform} is not the one the vault records for it; refusing`);
   return provider ? { email: base.email, provider } : { email: base.email };
@@ -169,10 +175,16 @@ export const ccMethodErrors = { refuse: (m: string) => new AccountNotAuthorizedE
  * is required, the vault entry's username must be exactly it, and an owner registry entry for the service must agree.
  * Returns the sign-in method the registry recorded, if any (ACCT-C12: the entry's own method is settled on pull).
  */
-export async function assertLoginAccount(o: { service: string; label: string; username: string; expected?: string }, deps: ChoiceDeps = {}): Promise<string | undefined> {
+export async function assertLoginCredential(o: { service: string; label: string; username: string; expected?: string; credentialId?: string }, deps: ChoiceDeps = {}): Promise<Lookup> {
   if (!normAccount(o.expected)) throw new AccountNotAuthorizedError(`no account is specified for signing in to ${o.service}; refusing`);
   if (normAccount(o.username) !== normAccount(o.expected)) throw new AccountMismatchError(`vault entry "${o.label}" is not the account specified for this run; not signing in`);
-  return await registryAgrees(o.service, o.expected!, deps);
+  const binding = await verifiedRegistry(o.service,o.expected!,deps);
+  if (binding.status === "authorized" && binding.credentialId && binding.credentialId !== o.credentialId) throw new AccountNotAuthorizedError("selected credential does not match the signed website association");
+  return binding;
+}
+export async function assertLoginAccount(o: Parameters<typeof assertLoginCredential>[0], deps: ChoiceDeps = {}): Promise<string | undefined> {
+  const binding = await assertLoginCredential(o,deps);
+  return binding.status === "authorized" ? binding.signInMethod : undefined;
 }
 
 /** The registry service under which the owner may name the Google account for one cc account's claude.ai sign-in. */
