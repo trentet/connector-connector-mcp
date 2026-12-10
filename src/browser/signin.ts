@@ -5,6 +5,7 @@ import type { AccountDef } from "../core/accounts.js";
 import { getCredential, getTotp, signInStore, waitForCredential, type VaultCredential } from "../core/vaultClient.js";
 import { launchChrome, loadAuthSpecs, sessionHealthy, shutdownChrome } from "./chrome.js";
 import { sleep } from "./dom.js";
+import { watchGoogleAccountChooser } from "./fedcm.js";
 import { advanceOneStep, isGoogleHost, loadConsentSpec, type ConsentSpec, type GoogleCredential } from "./googleConsent.js";
 import { acquireLane } from "./lanes.js";
 import { AccountMismatchError, assertFlowMethod, assertSameAccount, ccMethodErrors } from "../core/accountChoice.js";
@@ -53,6 +54,7 @@ export async function driveSignIn(o: DriveSignInOptions): Promise<SignInResult> 
   const log = (l: string) => { steps.push(l); o.log?.(l); };
   const page = await o.context.newPage();
   const loginHost = hostOf(spec.url);
+  let stopChooser: (() => Promise<void>) | undefined;
   try {
     const confirm = async (status: SignInResult["status"]): Promise<SignInResult> => {
       if (hostOf(page.url()) !== loginHost) await page.goto(spec.url, { waitUntil: "domcontentloaded" }).catch(() => undefined);
@@ -69,6 +71,7 @@ export async function driveSignIn(o: DriveSignInOptions): Promise<SignInResult> 
     await sleep(spec.settleMs);
     const btn = page.getByRole("button", { name: new RegExp(spec.continueWithGoogle, "i") }).first();
     if ((await btn.count()) === 0) throw new Error(`no "${spec.continueWithGoogle}" button on ${safeUrl(page.url())}; fix data/selectors/claude.json signIn`);
+    if (loginHost === "claude.ai") stopChooser = await watchGoogleAccountChooser(o.context, page, o.email, log);
     await btn.click({ timeout: 10000 });
     log(`clicked "${spec.continueWithGoogle}" on ${safeUrl(page.url())}`);
     const deadline = Date.now() + spec.timeoutMs;
@@ -114,7 +117,7 @@ export async function driveSignIn(o: DriveSignInOptions): Promise<SignInResult> 
       log(`${action} (${at})`);
     }
     throw new Error("sign-in never reached claude.ai");
-  } finally { await page.close().catch(() => undefined); }
+  } finally { await stopChooser?.(); await page.close().catch(() => undefined); }
 }
 
 export interface SignInDeps { vault?: (label: string) => Promise<VaultCredential | undefined>; waitForVault?: (label: string, ms: number) => Promise<VaultCredential | undefined>; totp?: (label: string) => Promise<string | undefined>; /** ACCT-C12 */ signInStore?: SignInStore }
