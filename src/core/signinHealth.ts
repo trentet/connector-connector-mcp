@@ -1,8 +1,9 @@
-// @reqs REQ-D013 REQ-D014
+// @reqs REQ-D013 REQ-D014 REQ-D024
 import fs from "node:fs";
 import path from "node:path";
 import { execFile as nodeExecFile } from "node:child_process";
 import { promisify } from "node:util";
+import type { GoogleAnswer } from "./googleProbe.js";
 
 /**
  * REQ-D014 / REQ-D013: how long a Google sign-in still lives, and the alert that must never be skipped.
@@ -14,7 +15,15 @@ export const DEFAULT_WARN_HOURS = 72;
 export const ALERT_FILE = "reauth-ALERT.json";
 
 export type SignInState = "ok" | "warn" | "expired" | "unknown";
-export interface SignInStatus { connector: string; hoursLeft?: number; state: SignInState; byHost?: string }
+export interface SignInStatus { connector: string; hoursLeft?: number; state: SignInState; byHost?: string; google?: GoogleAnswer }
+
+/** REQ-D024: the state once Google's own answer is known: refused is expired and no-token unknown, whatever the record says; accepted and not-reached keep the record's state. */
+export function withGoogle(state: SignInState, google: GoogleAnswer | undefined): SignInState {
+  if (google === "refused") return "expired";
+  if (google === "no-token") return "unknown";
+  return state;
+}
+const GOOGLE_TEXT: Record<GoogleAnswer, string> = { accepted: "Google accepted the sign-in", refused: "Google refused the sign-in", "not-reached": "Google could not be reached", "no-token": "no token to check" };
 
 /** Hours left from a renewal record, or undefined when it is missing, unreadable or dated in the future (nothing is trusted then). */
 export function hoursLeftFromRecord(raw: string | undefined, nowMs: number): { hoursLeft: number; renewedAt: string; byHost?: string } | undefined {
@@ -34,7 +43,7 @@ export function classifyHours(hoursLeft: number | undefined, warnHours: number =
   return hoursLeft <= warnHours ? "warn" : "ok";
 }
 
-export interface Alert { raised: boolean; lines: string[]; file: { raisedAt: string; runFailed: boolean; warnHours: number; connectors: { connector: string; hoursLeft?: number; state: SignInState; byHost?: string }[] } }
+export interface Alert { raised: boolean; lines: string[]; file: { raisedAt: string; runFailed: boolean; warnHours: number; connectors: { connector: string; hoursLeft?: number; state: SignInState; byHost?: string; google?: GoogleAnswer }[] } }
 
 /** The alert of REQ-D013: raised when the run failed or any sign-in is warn, expired or unknown. Only ids, hours and states are used. */
 export function evaluateAlert(statuses: readonly SignInStatus[], o: { warnHours: number; nowIso: string; runFailed?: boolean }): Alert {
@@ -43,12 +52,13 @@ export function evaluateAlert(statuses: readonly SignInStatus[], o: { warnHours:
   if (o.runFailed) lines.push("ALERT: the scheduled Google sign-in renewal run failed (see scheduled-reauth.log)");
   for (const s of statuses) {
     const hours = s.hoursLeft === undefined ? "hours left unknown" : `${s.hoursLeft} hours left`;
-    lines.push(s.state === "ok" ? `ok     ${s.connector}: Google sign-in ${hours}` : `ALERT: ${s.connector}: Google sign-in ${s.state}, ${hours} (alert below ${o.warnHours} hours)`);
+    const google = s.google ? `; ${GOOGLE_TEXT[s.google]}` : "";
+    lines.push(s.state === "ok" ? `ok     ${s.connector}: Google sign-in ${hours}${google}` : `ALERT: ${s.connector}: Google sign-in ${s.state}, ${hours} (alert below ${o.warnHours} hours)${google}`);
   }
   return {
     raised: Boolean(o.runFailed) || problems.length > 0,
     lines,
-    file: { raisedAt: o.nowIso, runFailed: Boolean(o.runFailed), warnHours: o.warnHours, connectors: problems.map((s) => ({ connector: s.connector, hoursLeft: s.hoursLeft, state: s.state, byHost: s.byHost })) },
+    file: { raisedAt: o.nowIso, runFailed: Boolean(o.runFailed), warnHours: o.warnHours, connectors: problems.map((s) => ({ connector: s.connector, hoursLeft: s.hoursLeft, state: s.state, byHost: s.byHost, ...(s.google ? { google: s.google } : {}) })) },
   };
 }
 
