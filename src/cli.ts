@@ -246,3 +246,6 @@ export async function main(argv: string[]): Promise<number> {
   else for (const i of res.items) console.log(`${i.status.padEnd(15)} ${i.op} ${i.connector} @ ${i.platform}${i.account ? ` (account ${i.account})` : ""}${i.detail ? " - " + i.detail : ""}`);
   return res.ok ? 0 : 1;
 }
+
+// REQ-D024.AC8: bin/cc.mjs ends through finish().
+export { finish } from "./core/finish.js";
