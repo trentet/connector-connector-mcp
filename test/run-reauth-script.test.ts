@@ -1,4 +1,5 @@
 // @reqs REQ-D013
+// REQ-D024.AC7 amends REQ-D013.AC2: the status call also asks Google (--probe).
 // REQ-D013 AC2: scripts/run-reauth.ps1 is RUN (real PowerShell) against a stub in place of cc, not read as text: the log line, the --run-failed flag and the
 // exit codes are checked for the four situations of the run. Windows only (the script is PowerShell for the scheduled task).
 import fs from "node:fs";
@@ -46,14 +47,14 @@ describe.skipIf(process.platform !== "win32")("REQ-D013 run-reauth.ps1 run for r
     expect(r.stderr).toBe("");
     expect(r.exit).toBe(0);
     expect(r.log).toMatch(/=== scheduled cc reauth finished \(exit 0\) ===/);
-    expect(r.calls).toEqual(["reauth --all", "audit --google --github trentet", "reauth --all --status"]);
+    expect(r.calls).toEqual(["reauth --all", "audit --google --github trentet", "reauth --all --status --probe"]);
   });
   it("TC-D013-10 renewal failed: the finished line carries exit 1, the status call has --run-failed, exit 1", () => {
     const r = runScript({ reauth: 1, audit: 0, status: 1 });
     expect(r.stderr).toBe("");
     expect(r.exit).toBe(1);
     expect(r.log).toMatch(/=== scheduled cc reauth finished \(exit 1\) ===/);
-    expect(r.calls).toContain("reauth --all --status --run-failed");
+    expect(r.calls).toContain("reauth --all --status --probe --run-failed");
   });
   it("TC-D013-11 coverage gap only: exit 3, the status call has no --run-failed, the gap is logged", () => {
     const r = runScript({ reauth: 0, audit: 1, status: 0 });
@@ -61,7 +62,7 @@ describe.skipIf(process.platform !== "win32")("REQ-D013 run-reauth.ps1 run for r
     expect(r.exit).toBe(3);
     expect(r.log).toMatch(/=== scheduled cc reauth finished \(exit 0\) ===/);
     expect(r.log).toMatch(/GOOGLE COVERAGE GAP/);
-    expect(r.calls).toContain("reauth --all --status");
+    expect(r.calls).toContain("reauth --all --status --probe");
     expect(r.calls.join("\n")).not.toMatch(/--run-failed/);
   });
   it("TC-D013-12 not deployed: exit 2, nothing is called", () => {
