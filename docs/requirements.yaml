@@ -3,7 +3,7 @@
 # behaviour is not backfilled here; gate.code and gate.tools_in_scope list exactly what this ledger covers.
 gate:
   id_pattern: '\b(?:REQ-[UDG]\d{3}|ACCT-(?:\d{3}|[PCV]\d{2}))\b'
-  code: ['^src/core/signInMethod\.ts$', '^src/core/accountChoice\.ts$', '^src/core/accountRegistry\.ts$', '^src/core/accounts\.ts$', '^src/core/vaultClient\.ts$', '^src/adapters/grok\.ts$', '^src/browser/googleConsent\.ts$', '^src/core/signinHealth\.ts$', '^src/cli\.ts$', '^src/server/app\.ts$', '^src/core/runner\.ts$', '^src/adapters/grokLoginWait\.ts$', '^src/core/runJobs\.ts$', '^src/core/jobProcs\.ts$', '^src/browser/chrome\.ts$', '^src/browser/identity\.ts$', '^src/browser/signin\.ts$', '^src/adapters/types\.ts$', '^src/browser/seed\.ts$', '^scripts/req_gate\.py$', '^scripts/hooks/[^/.]+$']
+  code: ['^src/core/signInMethod\.ts$', '^src/core/accountChoice\.ts$', '^src/core/accountRegistry\.ts$', '^src/core/accounts\.ts$', '^src/core/vaultClient\.ts$', '^src/adapters/grok\.ts$', '^src/browser/googleConsent\.ts$', '^src/core/signinHealth\.ts$', '^src/core/googleProbe\.ts$', '^src/cli\.ts$', '^src/server/app\.ts$', '^src/core/runner\.ts$', '^src/adapters/grokLoginWait\.ts$', '^src/core/runJobs\.ts$', '^src/core/jobProcs\.ts$', '^src/browser/chrome\.ts$', '^src/browser/identity\.ts$', '^src/browser/signin\.ts$', '^src/adapters/types\.ts$', '^src/browser/seed\.ts$', '^scripts/req_gate\.py$', '^scripts/hooks/[^/.]+$']
   tests: ['^test/.+\.ts$']
   tool_files: ['^src/server/app\.ts$']
   tools_in_scope: [cc_signin, cc_run, cc_reauth]
@@ -1326,3 +1326,57 @@ requirements:
   files: [src/core/accounts.ts, src/core/runner.ts, src/server/app.ts, src/cli.ts, docs/SPEC.md, test/accounts-outside-code.test.ts]
   tools: [cc_signin, cc_run]
   decision: {quote: "require a code change just to add another account", at: '2026-12-09 23:23 UTC', source: "the owner's message in the masters channel; the design is NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U025}
+- id: REQ-U026
+  kind: user
+  status: decided
+  scope: connector-connector-mcp
+  date: '2026-12-10'
+  source: >-
+    The owner's messages of 10 Dec 2026 in the rules channel, add-ons thread (17:47:43 and 17:50:49 UTC), after the HELM
+    Drive connector's Google sign-in expired on the copy that serves the public address (KNOTTYAI-PC), whose host had no
+    renewal task, while the status check, which reads only the date of the last renewal, reported another copy as healthy.
+  quotes:
+  - "whatever solution is done for that would be best if it was done with code like if it could be done entirely with code that would be the most ideal because then I don’t even have to have any Claude credits to be able to do this on a recurring basis"
+  - "Override"
+  implemented_by: [REQ-D024]
+- id: REQ-D024
+  kind: derived
+  status: decided
+  title: The sign-in status check asks Google itself, so a dead sign-in is reported however recent its renewal record looks
+  text: >-
+    Derived from REQ-U026 (10 Dec 2026). Before, `cc reauth --status` (REQ-D014) computed hours left only from the renewal
+    record, so a sign-in Google no longer accepts still read ok, and the scheduled runner checked every connector with
+    --all even on a host that renews only some of them, so it alerted on connectors that host cannot reach. Now (1)
+    `cc reauth --status --probe` also asks Google, from the machine running cc, whether each connector's sign-in still works:
+    it reads credentials.json (installed.client_id, client_secret) and token.json (refresh_token) over the connector's own
+    transport and sends one refresh-token request to Google's token endpoint (30-second bound). The answer is one of
+    accepted (Google returned an access token), refused (Google answered with an error such as invalid_grant), not-reached
+    (no answer, a timeout or a 5xx) or no-token (token.json or its refresh token is missing or unreadable). (2) refused
+    makes the state expired whatever the record says; no-token makes it unknown; accepted and not-reached keep the state
+    from the record. (3) Each printed line says what Google answered; the --json statuses and the alert file carry the
+    answer as `google`. (4) Nothing Google returns is kept, written or printed; the refresh token, client secret and access
+    token never appear in a line, in the JSON or in the alert file. Without --probe nothing is sent to Google and the
+    behaviour of REQ-D014 is unchanged. (5) scripts/run-reauth.ps1 passes --probe to its status call, and when the run was
+    given -Connectors it checks those connectors instead of --all (amends REQ-D013.AC2). The choice of a refresh-token
+    request as the check, and of 30 seconds, is NOT FROM HIS WORDS: FOR HIS REVIEW.
+  acceptance:
+  - {id: REQ-D024.AC1, text: "With --probe, each connector's sign-in is checked by one refresh-token POST to Google's token endpoint using client_id and client_secret from credentials.json and refresh_token from token.json, read over the connector's own transport."}
+  - {id: REQ-D024.AC2, text: "Google's answer maps to accepted (access token returned), refused (an error answer such as invalid_grant), not-reached (no answer, timeout or 5xx) or no-token (token.json or refresh_token missing or unreadable)."}
+  - {id: REQ-D024.AC3, text: "refused gives state expired whatever the record says and raises the alert; no-token gives state unknown; accepted and not-reached keep the record's state."}
+  - {id: REQ-D024.AC4, text: "Every printed line says what Google answered; the --json statuses and the alert file carry it as google."}
+  - {id: REQ-D024.AC5, text: "No refresh token, client secret or access token appears in a printed line, the JSON or the alert file, and nothing Google returns is written."}
+  - {id: REQ-D024.AC6, text: "Without --probe nothing is sent to Google; --probe is refused without --status."}
+  - {id: REQ-D024.AC7, text: "run-reauth.ps1 passes --probe to the status call, and checks the -Connectors ids instead of --all when the run was given -Connectors."}
+  test_cases:
+  - {id: TC-D024-01, ac: REQ-D024.AC1, kind: positive, test: "test/google-probe.test.ts > TC-D024-01 the probe sends one refresh-token request with the client id and refresh token it read over the transport"}
+  - {id: TC-D024-02, ac: REQ-D024.AC2, kind: positive, test: "test/google-probe.test.ts > TC-D024-02 an access token in the answer is accepted"}
+  - {id: TC-D024-03, ac: REQ-D024.AC2, kind: negative, test: "test/google-probe.test.ts > TC-D024-03 invalid_grant is refused, a timeout or 5xx is not-reached, a missing token is no-token"}
+  - {id: TC-D024-04, ac: REQ-D024.AC3, kind: negative, test: "test/google-probe.test.ts > TC-D024-04 a refused sign-in with 160 hours on its record is expired and raises the alert"}
+  - {id: TC-D024-05, ac: REQ-D024.AC3, kind: edge, test: "test/google-probe.test.ts > TC-D024-05 no-token is unknown; accepted and not-reached keep the record's state"}
+  - {id: TC-D024-06, ac: REQ-D024.AC4, kind: positive, test: "test/google-probe.test.ts > TC-D024-06 the lines, the JSON and the alert file say what Google answered"}
+  - {id: TC-D024-07, ac: REQ-D024.AC5, kind: negative, test: "test/google-probe.test.ts > TC-D024-07 no refresh token, client secret or access token in any line, the JSON or the alert file"}
+  - {id: TC-D024-08, ac: REQ-D024.AC6, kind: negative, test: "test/google-probe.test.ts > TC-D024-08 without --probe nothing is sent to Google, and --probe without --status is refused"}
+  - {id: TC-D024-09, ac: REQ-D024.AC7, kind: positive, test: "test/google-probe.test.ts > TC-D024-09 the runner passes --probe and checks its -Connectors ids instead of --all"}
+  files: [src/core/googleProbe.ts, src/core/signinHealth.ts, src/core/reauth.ts, src/cli.ts, scripts/run-reauth.ps1, test/google-probe.test.ts]
+  tools: [cc_reauth]
+  decision: {quote: "if it could be done entirely with code that would be the most ideal", at: '2026-12-10 17:47 UTC', source: "the owner's message in the rules channel, add-ons thread; the refresh-token request as the check is NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U026}
