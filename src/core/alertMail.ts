@@ -36,7 +36,7 @@ export function buildAlertMessage(a: Alert, to: string, host: string): string {
     "",
     ...a.lines.filter((l) => l.startsWith("ALERT")),
     "",
-    "Sent by cc reauth --status (connector-connector-mcp).",
+    "Sent by cc reauth --status.",
   ].join("\r\n");
   return [`To: ${to}`, `Subject: ${subject}`, "MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8", "", body].join("\r\n");
 }
