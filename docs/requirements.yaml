@@ -1326,7 +1326,7 @@ requirements:
   files: [src/core/accounts.ts, src/core/runner.ts, src/server/app.ts, src/cli.ts, docs/SPEC.md, test/accounts-outside-code.test.ts]
   tools: [cc_signin, cc_run]
   decision: {quote: "require a code change just to add another account", at: '2026-12-09 23:23 UTC', source: "the owner's message in the masters channel; the design is NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U025}
-- id: REQ-U026
+- id: REQ-U027
   kind: user
   status: decided
   scope: connector-connector-mcp
@@ -1344,7 +1344,7 @@ requirements:
   status: decided
   title: The sign-in status check asks Google itself, so a dead sign-in is reported however recent its renewal record looks
   text: >-
-    Derived from REQ-U026 (10 Dec 2026). Before, `cc reauth --status` (REQ-D014) computed hours left only from the renewal
+    Derived from REQ-U027 (10 Dec 2026). Before, `cc reauth --status` (REQ-D014) computed hours left only from the renewal
     record, so a sign-in Google no longer accepts still read ok, and the scheduled runner checked every connector with
     --all even on a host that renews only some of them, so it alerted on connectors that host cannot reach. Now (1)
     `cc reauth --status --probe` also asks Google, from the machine running cc, whether each connector's sign-in still works:
@@ -1382,13 +1382,13 @@ requirements:
   - {id: TC-D024-11, ac: REQ-D024.AC8, kind: negative, test: "test/google-probe.test.ts > TC-D024-11 bin/cc.mjs ends through finish and calls process.exit nowhere itself"}
   files: [src/core/googleProbe.ts, src/core/signinHealth.ts, src/core/reauth.ts, src/cli.ts, src/core/finish.ts, bin/cc.mjs, scripts/run-reauth.ps1, test/google-probe.test.ts]
   tools: [cc_reauth]
-  decision: {quote: "if it could be done entirely with code that would be the most ideal", at: '2026-12-10 17:47 UTC', source: "the owner's message in the rules channel, add-ons thread; the refresh-token request as the check is NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U026}
+  decision: {quote: "if it could be done entirely with code that would be the most ideal", at: '2026-12-10 17:47 UTC', source: "the owner's message in the rules channel, add-ons thread; the refresh-token request as the check is NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U027}
 - id: REQ-D025
   kind: derived
   status: decided
   title: A raised sign-in alert is emailed through a mail sign-in of its own, and a failed email never hides the alert
   text: >-
-    Derived from REQ-U026 (10 Dec 2026): the owner answered "Override" to the proposal "daily token renewal as a scheduled
+    Derived from REQ-U027 (10 Dec 2026): the owner answered "Override" to the proposal "daily token renewal as a scheduled
     task on your machine, with a real Drive check and an email if it fails". Before, a raised alert (REQ-D013/D014) reached
     no one: CC_ALERT_COMMAND was never set on any host, so the alert was only a log line, a file and an exit code. Now (1)
     when an alert is raised and an alert-mail config file is present (the path in CC_ALERT_MAIL_CONFIG), cc sends one email
@@ -1422,4 +1422,4 @@ requirements:
   - {id: TC-D025-07, ac: REQ-D025.AC7, kind: positive, test: "test/alert-mail.test.ts > TC-D025-07 the runner sets CC_ALERT_MAIL_CONFIG when alert-mail.json exists"}
   files: [src/core/alertMail.ts, src/core/signinHealth.ts, src/cli.ts, scripts/run-reauth.ps1, test/alert-mail.test.ts]
   tools: [cc_reauth]
-  decision: {quote: "Override", at: '2026-12-10 17:50 UTC', source: "the owner's answer in the rules channel, add-ons thread, to the proposal of a real Drive check and an email if it fails; the Gmail API, the separate mail sign-in and the config file are NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U026}
+  decision: {quote: "Override", at: '2026-12-10 17:50 UTC', source: "the owner's answer in the rules channel, add-ons thread, to the proposal of a real Drive check and an email if it fails; the Gmail API, the separate mail sign-in and the config file are NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U027}
