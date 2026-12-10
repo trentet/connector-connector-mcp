@@ -73,12 +73,28 @@ export async function driveSignIn(o: DriveSignInOptions): Promise<SignInResult> 
     log(`clicked "${spec.continueWithGoogle}" on ${safeUrl(page.url())}`);
     const deadline = Date.now() + spec.timeoutMs;
     let streak = 0, last = "";
-    for (let i = 0; i < g.limits.maxSteps * 2; i++) {
+    let googleSteps = 0;
+    while (googleSteps < g.limits.maxSteps * 2) {
       if (await o.hasSession()) return await confirm("signed-in");
       if (Date.now() > deadline) throw new Error(`sign-in did not finish within ${spec.timeoutMs / 1000}s`);
       const gp = [page, ...o.context.pages()].find((p) => !p.isClosed() && isGoogleHost(p.url(), g)); // the same tab after a redirect, or a popup
       if (!gp) { await sleep(g.limits.settleMs); continue; } // between pages, or back on claude.ai waiting for the cookie
-      const action = await advanceOneStep(gp, o.credential, g, "signin");
+      // Google may close its popup while a control lookup is in flight. The
+      // opener still needs time to receive the callback and set its session.
+      // Only tolerate the specific closed-popup race, not account/consent errors.
+      let action: string | undefined;
+      try {
+        action = await advanceOneStep(gp, o.credential, g, "signin");
+      } catch (err) {
+        if (gp !== page && gp.isClosed() && !page.isClosed() &&
+            /(?:Target page, context or browser has been closed|Target closed)/i.test(String(err))) {
+          log("Google sign-in popup closed; waiting for Claude session");
+          await sleep(g.limits.settleMs);
+          continue;
+        }
+        throw err;
+      }
+      googleSteps++;
       if (!action) {
         if (gp.url().includes(g.paths.challenge)) {
           log(`Google asked for 2-step verification at ${safeUrl(gp.url())}; waiting up to ${g.limits.twoFaGraceMs / 1000}s for someone to approve it on the phone`);
