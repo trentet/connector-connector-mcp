@@ -118,3 +118,25 @@ describe("REQ-D024 the status check asks Google itself", () => {
     expect(run).toMatch(/if \(\$ids\.Count\)/);
   });
 });
+
+describe("REQ-D024.AC8 the CLI exits cleanly after asking Google", () => {
+  it("TC-D024-10 finish sets exitCode, calls no exit at once, and its fallback exit after 5 seconds uses the same code on an unref'd timer", async () => {
+    const { finish } = await import("../src/core/finish.js");
+    const exits: number[] = [];
+    let unrefd = false; let delay = -1; let fire: () => void = () => {};
+    const proc = { exitCode: undefined as number | undefined, exit: (c: number) => { exits.push(c); } };
+    const timer = (fn: () => void, ms: number) => { delay = ms; fire = fn; return { unref: () => { unrefd = true; } }; };
+    finish(4, proc, timer);
+    expect(proc.exitCode).toBe(4);
+    expect(exits).toEqual([]);
+    expect(delay).toBe(5000);
+    expect(unrefd).toBe(true);
+    fire();
+    expect(exits).toEqual([4]);
+  });
+  it("TC-D024-11 bin/cc.mjs ends through finish and calls process.exit nowhere itself", () => {
+    const bin = fs.readFileSync(path.resolve(import.meta.dirname, "..", "bin", "cc.mjs"), "utf8");
+    expect(bin).toMatch(/finish\(/);
+    expect(bin).not.toMatch(/process\.exit\(/);
+  });
+});
