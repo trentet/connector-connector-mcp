@@ -90,7 +90,7 @@ export async function run(reg: Registry, req: RunRequest, opts: RunnerOptions = 
         seen = await read(platform, s).catch(() => undefined);
       }
       // ACCT-C10 ACCT-C11 ACCT-C12 ACCT-C13: and the login method, when the vault (or registry tie-break) records one.
-      assertSameIdentity(platform, await registryIdentity(platform, expectedIdentity(acc, platform), { lookup: opts.lookup, listVaultLogins: opts.listVaultLogins }), seen);
+      assertSameIdentity(platform, await registryIdentity(platform, expectedIdentity(acc, platform), { lookup: opts.lookup, listVaultLogins: opts.listVaultLogins, caller:acc.id }), seen);
       return s;
     } catch (e) { await s.close().catch(() => undefined); throw e; }
   }
