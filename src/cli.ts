@@ -8,6 +8,7 @@ import { enqueueRun, waitForJob } from "./core/runJobs.js";
 import { alertsDir, reauth, signInStatuses } from "./core/reauth.js";
 import { applyAlert, DEFAULT_WARN_HOURS, evaluateAlert } from "./core/signinHealth.js";
 import { transportFor } from "./core/transport.js";
+import { probeGoogle } from "./core/googleProbe.js";
 import { checkMaster, seedMaster } from "./browser/seed.js";
 import { accountMaster, hostAccountsPath, isNewAccount, loadAccounts, pickAccount, recordAccount, type AccountDef, type Accounts } from "./core/accounts.js";
 import { formatReport, runThreads } from "./threads.js";
@@ -21,19 +22,19 @@ cc browser seed [--from-port <port>] [--account <id>]   (one-time: copy platform
 cc browser check [--account <id>]         (clone the account's master into a throwaway browser and report which of its platforms are signed in)
 cc audit --google [--root <dir> ...] [--github <owner>] [--registry <path>] [--json]   (find repos that use Google OAuth but have no registry googleOAuth block)
 cc audit --scan <repo-root> [--json]     (find per-repo registration / Google-reauth scripts that cc replaces)
-cc reauth [connector-id ...|--all] [--include-test] [--dry-run] [--only-if-older-than <days>] [--status [--warn-hours <h>] [--run-failed]] [--registry <path>] [--json]   (renew the Google OAuth token of connectors with a googleOAuth registry block; --only-if-older-than skips one renewed more recently, for a second renewer)
+cc reauth [connector-id ...|--all] [--include-test] [--dry-run] [--only-if-older-than <days>] [--status [--probe] [--warn-hours <h>] [--run-failed]] [--registry <path>] [--json]   (renew the Google OAuth token of connectors with a googleOAuth registry block; --only-if-older-than skips one renewed more recently, for a second renewer)
 cc settings <apply|verify> --account <id> [--dry-run] [--json]   (claude.ai Projects of an account: create the declared project if missing and set its instructions from the referenced file when they are empty (apply; different existing instructions are refused, never overwritten), or compare read-only (verify); prints only length and sha256 prefix, never the text)
 cc threads --account <id> [--json]                       (read-only: list the claude.ai/code threads as id, status, title, and say plainly what could and could not be read; one browser, never writes to claude.ai)
 cc <op> [connector-id ...|--all] [--platform <claude|chatgpt|grok ...>|all] [--account <id>] [--dry-run] [--include-test] [--registry <path>] [--if-existing skip|update|fail] [--json]
 ops: ${OPS.join(", ")}`;
 
 
-export interface ParsedFlags { ids: string[]; platforms: Platform[]; dryRun: boolean; includeTest: boolean; json: boolean; ifExisting?: "skip" | "update" | "fail"; registryPath: string; onlyIfOlderThanDays?: number; status: boolean; warnHours: number; runFailed: boolean; account?: string }
+export interface ParsedFlags { ids: string[]; platforms: Platform[]; dryRun: boolean; includeTest: boolean; json: boolean; ifExisting?: "skip" | "update" | "fail"; registryPath: string; onlyIfOlderThanDays?: number; status: boolean; probe: boolean; warnHours: number; runFailed: boolean; account?: string }
 
 /** --platform takes one or more platform names (or "all"); it stops at the first word that is not a platform, which is then a connector id. */
 export function parseFlags(args: string[]): ParsedFlags | { error: string } {
   const ids: string[] = [];
-  let platforms: Platform[] = PLATFORMS, dryRun = false, includeTest = false, json = false, ifExisting: ParsedFlags["ifExisting"], onlyIfOlderThanDays: number | undefined, account: string | undefined, status = false, runFailed = false, warnHours = DEFAULT_WARN_HOURS;
+  let platforms: Platform[] = PLATFORMS, dryRun = false, includeTest = false, json = false, ifExisting: ParsedFlags["ifExisting"], onlyIfOlderThanDays: number | undefined, account: string | undefined, status = false, probe = false, runFailed = false, warnHours = DEFAULT_WARN_HOURS;
   let registryPath = path.resolve("registry", "connectors.json");
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -42,6 +43,7 @@ export function parseFlags(args: string[]): ParsedFlags | { error: string } {
     else if (a === "--include-test") includeTest = true;
     else if (a === "--status") status = true;
     else if (a === "--run-failed") runFailed = true;
+    else if (a === "--probe") probe = true;
     else if (a === "--warn-hours") {
       const v = Number(args[++i]);
       if (!Number.isFinite(v) || v <= 0) return { error: "--warn-hours needs a positive number of hours, for example 72" };
@@ -72,7 +74,8 @@ export function parseFlags(args: string[]): ParsedFlags | { error: string } {
     }
     else ids.push(a);
   }
-  return { ids, platforms, dryRun, includeTest, json, ifExisting, registryPath, onlyIfOlderThanDays, status, warnHours, runFailed, account };
+  if (probe && !status) return { error: "--probe asks Google during a status check: use it with --status (REQ-D024)" };
+  return { ids, platforms, dryRun, includeTest, json, ifExisting, registryPath, onlyIfOlderThanDays, status, probe, warnHours, runFailed, account };
 }
 
 const THREADS_USAGE = "usage: cc threads --account <id> [--json]";
@@ -116,14 +119,15 @@ export async function main(argv: string[]): Promise<number> {
     if ("error" in parsed) { console.error(parsed.error); return 2; }
     if (parsed.status) {
       // REQ-D013 REQ-D014: hours left on every Google sign-in; an alert (file, ALERT lines, exit 1, CC_ALERT_COMMAND hook) when one is low, expired, unreadable or the run failed. Reads only.
-      const statuses = await signInStatuses(loadRegistry(parsed.registryPath), { connectors: parsed.ids.length ? parsed.ids : ["*"], includeTest: parsed.includeTest }, { transport: transportFor, now: Date.now }, parsed.warnHours);
+      // REQ-D024: with --probe, Google itself is asked whether each sign-in still works (one refresh-token request each; nothing it returns is kept).
+      const statuses = await signInStatuses(loadRegistry(parsed.registryPath), { connectors: parsed.ids.length ? parsed.ids : ["*"], includeTest: parsed.includeTest }, { transport: transportFor, now: Date.now, ...(parsed.probe ? { probe: (t, dir) => probeGoogle(t, dir) } : {}) }, parsed.warnHours);
       const alert = evaluateAlert(statuses, { warnHours: parsed.warnHours, nowIso: new Date().toISOString(), runFailed: parsed.runFailed });
       const applied = await applyAlert(alert, { dir: alertsDir(), hookCommand: process.env.CC_ALERT_COMMAND });
       if (parsed.json) console.log(JSON.stringify({ raised: alert.raised, statuses, lines: applied.lines }, null, 2));
       else for (const l of applied.lines) console.log(l);
       return applied.exit;
     }
-    if (parsed.ids.length === 0) { console.error("usage: cc reauth <connector-id ...|--all> [--include-test] [--dry-run] [--only-if-older-than <days>] [--status [--warn-hours <h>] [--run-failed]] [--registry <path>] [--json]"); return 2; }
+    if (parsed.ids.length === 0) { console.error("usage: cc reauth <connector-id ...|--all> [--include-test] [--dry-run] [--only-if-older-than <days>] [--status [--probe] [--warn-hours <h>] [--run-failed]] [--registry <path>] [--json]"); return 2; }
     const res = await reauth(loadRegistry(parsed.registryPath), { connectors: parsed.ids, includeTest: parsed.includeTest, dryRun: parsed.dryRun, onlyIfOlderThanDays: parsed.onlyIfOlderThanDays });
     if (parsed.json) console.log(JSON.stringify(res, null, 2));
     else for (const i of res.items) console.log(`${i.status.padEnd(8)} reauth ${i.connector}${i.detail ? " - " + i.detail : ""}`);
@@ -242,3 +246,6 @@ export async function main(argv: string[]): Promise<number> {
   else for (const i of res.items) console.log(`${i.status.padEnd(15)} ${i.op} ${i.connector} @ ${i.platform}${i.account ? ` (account ${i.account})` : ""}${i.detail ? " - " + i.detail : ""}`);
   return res.ok ? 0 : 1;
 }
+
+// REQ-D024.AC8: bin/cc.mjs ends through finish().
+export { finish } from "./core/finish.js";

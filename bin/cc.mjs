@@ -1,3 +1,4 @@
 #!/usr/bin/env node
-import { main } from "../dist/cli.js";
-main(process.argv.slice(2)).then((code) => process.exit(code), (e) => { console.error(String(e?.message ?? e)); process.exit(1); });
+import { finish, main } from "../dist/cli.js";
+// REQ-D024.AC8: finish() sets the exit code and lets open handles close instead of exiting at once.
+main(process.argv.slice(2)).then((code) => finish(code), (e) => { console.error(String(e?.message ?? e)); finish(1); });

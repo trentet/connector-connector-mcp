@@ -72,7 +72,9 @@ if (-not $SkipCoverage) {
 $statusArgs = @(); if ($renewCode -ne 0) { $statusArgs += "--run-failed" }
 Push-Location $deploy
 try {
-    $status = & node bin\cc.mjs reauth --all --status @statusArgs 2>&1 | ForEach-Object { "$_" }
+    # REQ-D024: --probe asks Google itself; a run given -Connectors checks those connectors, not --all.
+    if ($ids.Count) { $status = & node bin\cc.mjs reauth @ids --status --probe @statusArgs 2>&1 | ForEach-Object { "$_" } }
+    else { $status = & node bin\cc.mjs reauth --all --status --probe @statusArgs 2>&1 | ForEach-Object { "$_" } }
     $statusCode = $LASTEXITCODE
 } finally { Pop-Location }
 foreach ($l in $status) { if ($l.Trim()) { Write-Log "  | status: $l" } }
