@@ -9,6 +9,8 @@ import { alertsDir, reauth, signInStatuses } from "./core/reauth.js";
 import { applyAlert, DEFAULT_WARN_HOURS, evaluateAlert } from "./core/signinHealth.js";
 import { transportFor } from "./core/transport.js";
 import { probeGoogle } from "./core/googleProbe.js";
+import { sendAlertMail } from "./core/alertMail.js";
+import os from "node:os";
 import { checkMaster, seedMaster } from "./browser/seed.js";
 import { accountMaster, hostAccountsPath, isNewAccount, loadAccounts, pickAccount, recordAccount, type AccountDef, type Accounts } from "./core/accounts.js";
 import { formatReport, runThreads } from "./threads.js";
@@ -120,9 +122,12 @@ export async function main(argv: string[]): Promise<number> {
     if (parsed.status) {
       // REQ-D013 REQ-D014: hours left on every Google sign-in; an alert (file, ALERT lines, exit 1, CC_ALERT_COMMAND hook) when one is low, expired, unreadable or the run failed. Reads only.
       // REQ-D024: with --probe, Google itself is asked whether each sign-in still works (one refresh-token request each; nothing it returns is kept).
-      const statuses = await signInStatuses(loadRegistry(parsed.registryPath), { connectors: parsed.ids.length ? parsed.ids : ["*"], includeTest: parsed.includeTest }, { transport: transportFor, now: Date.now, ...(parsed.probe ? { probe: (t, dir) => probeGoogle(t, dir) } : {}) }, parsed.warnHours);
+      const registry = loadRegistry(parsed.registryPath);
+      const statuses = await signInStatuses(registry, { connectors: parsed.ids.length ? parsed.ids : ["*"], includeTest: parsed.includeTest }, { transport: transportFor, now: Date.now, ...(parsed.probe ? { probe: (t, dir) => probeGoogle(t, dir) } : {}) }, parsed.warnHours);
       const alert = evaluateAlert(statuses, { warnHours: parsed.warnHours, nowIso: new Date().toISOString(), runFailed: parsed.runFailed });
-      const applied = await applyAlert(alert, { dir: alertsDir(), hookCommand: process.env.CC_ALERT_COMMAND });
+      // REQ-D025: a raised alert is also emailed through the mail sign-in named in CC_ALERT_MAIL_CONFIG (never a connector's own).
+      const connectorDirs = registry.connectors.flatMap((c) => (c.googleOAuth?.secretsDir ? [c.googleOAuth.secretsDir] : []));
+      const applied = await applyAlert(alert, { dir: alertsDir(), hookCommand: process.env.CC_ALERT_COMMAND, mail: () => sendAlertMail(alert, { configPath: process.env.CC_ALERT_MAIL_CONFIG, connectorDirs, host: process.env.CC_HOST_NAME || os.hostname() }) });
       if (parsed.json) console.log(JSON.stringify({ raised: alert.raised, statuses, lines: applied.lines }, null, 2));
       else for (const l of applied.lines) console.log(l);
       return applied.exit;

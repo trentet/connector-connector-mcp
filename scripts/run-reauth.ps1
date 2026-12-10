@@ -34,6 +34,9 @@ function Write-Log($m) {
 # REQ-D013: a scheduled (daily) run shows no window and takes no focus: its Chrome starts on its own Windows desktop (REQ-D006).
 if (-not $env:CC_CHROME_DESKTOP) { $env:CC_CHROME_DESKTOP = "own" }
 $cli = Join-Path $deploy "bin\cc.mjs"
+# REQ-D025: a raised alert is also emailed when the host has an alert-mail config (a mail sign-in of its own and the address).
+$mailConfig = Join-Path $base "alert-mail.json"
+if (Test-Path $mailConfig) { $env:CC_ALERT_MAIL_CONFIG = $mailConfig }
 if (-not (Test-Path $cli)) { Write-Log "not deployed: $cli missing (run node scripts\deploy.mjs $Environment)"; exit 2 }
 
 $ids = @($Connectors -split "[,\s]+" | Where-Object { $_ })

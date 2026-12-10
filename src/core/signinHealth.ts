@@ -69,7 +69,7 @@ export type ExecFileFn = (cmd: string, args: string[], options?: object) => Prom
  * file path as its only argument and no shell (so it can route the alert to the owner and the owner threads); a missing or failing hook
  * never hides the alert: the file, the ALERT lines and the exit code stay.
  */
-export async function applyAlert(a: Alert, o: { dir: string; hookCommand?: string; execFile?: ExecFileFn }): Promise<{ exit: number; lines: string[]; hookOk?: boolean; file?: string }> {
+export async function applyAlert(a: Alert, o: { dir: string; hookCommand?: string; execFile?: ExecFileFn; /** REQ-D025: emails the alert; returns its one line. A throw becomes a not-sent line. */ mail?: () => Promise<string> }): Promise<{ exit: number; lines: string[]; hookOk?: boolean; file?: string }> {
   const file = path.join(o.dir, ALERT_FILE);
   if (!a.raised) {
     try { fs.rmSync(file, { force: true }); } catch { /* best effort: the status itself is still ok */ }
@@ -84,6 +84,12 @@ export async function applyAlert(a: Alert, o: { dir: string; hookCommand?: strin
     try { await (o.execFile ?? (promisify(nodeExecFile) as ExecFileFn))(hook, [file], { windowsHide: true, timeout: 60_000 }); hookOk = true; lines.push("alert hook ran"); }
     catch (e) { hookOk = false; lines.push(`ALERT hook failed (${clean((e as Error).message)}); the alert file and this line stay`); }
   } else lines.push("no CC_ALERT_COMMAND set: the alert is only this line, the alert file and the exit code");
+  // REQ-D025: the email is one more way the alert reaches him; a failed email never changes the file, the lines or the exit code.
+  if (o.mail) {
+    let line: string;
+    try { line = await o.mail(); } catch { line = "ALERT email not sent (error)"; }
+    if (line) lines.push(line);
+  }
   return { exit: 1, lines, hookOk, file };
 }
 

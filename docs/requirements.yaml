@@ -3,7 +3,7 @@
 # behaviour is not backfilled here; gate.code and gate.tools_in_scope list exactly what this ledger covers.
 gate:
   id_pattern: '\b(?:REQ-[UDG]\d{3}|ACCT-(?:\d{3}|[PCV]\d{2}))\b'
-  code: ['^src/core/signInMethod\.ts$', '^src/core/accountChoice\.ts$', '^src/core/accountRegistry\.ts$', '^src/core/accounts\.ts$', '^src/core/vaultClient\.ts$', '^src/adapters/grok\.ts$', '^src/browser/googleConsent\.ts$', '^src/core/signinHealth\.ts$', '^src/core/googleProbe\.ts$', '^src/core/finish\.ts$', '^src/cli\.ts$', '^src/server/app\.ts$', '^src/core/runner\.ts$', '^src/adapters/grokLoginWait\.ts$', '^src/core/runJobs\.ts$', '^src/core/jobProcs\.ts$', '^src/browser/chrome\.ts$', '^src/browser/identity\.ts$', '^src/browser/signin\.ts$', '^src/adapters/types\.ts$', '^src/browser/seed\.ts$', '^scripts/req_gate\.py$', '^scripts/hooks/[^/.]+$']
+  code: ['^src/core/signInMethod\.ts$', '^src/core/accountChoice\.ts$', '^src/core/accountRegistry\.ts$', '^src/core/accounts\.ts$', '^src/core/vaultClient\.ts$', '^src/adapters/grok\.ts$', '^src/browser/googleConsent\.ts$', '^src/core/signinHealth\.ts$', '^src/core/googleProbe\.ts$', '^src/core/finish\.ts$', '^src/core/alertMail\.ts$', '^src/cli\.ts$', '^src/server/app\.ts$', '^src/core/runner\.ts$', '^src/adapters/grokLoginWait\.ts$', '^src/core/runJobs\.ts$', '^src/core/jobProcs\.ts$', '^src/browser/chrome\.ts$', '^src/browser/identity\.ts$', '^src/browser/signin\.ts$', '^src/adapters/types\.ts$', '^src/browser/seed\.ts$', '^scripts/req_gate\.py$', '^scripts/hooks/[^/.]+$']
   tests: ['^test/.+\.ts$']
   tool_files: ['^src/server/app\.ts$']
   tools_in_scope: [cc_signin, cc_run, cc_reauth]
@@ -1338,7 +1338,7 @@ requirements:
   quotes:
   - "whatever solution is done for that would be best if it was done with code like if it could be done entirely with code that would be the most ideal because then I don’t even have to have any Claude credits to be able to do this on a recurring basis"
   - "Override"
-  implemented_by: [REQ-D024]
+  implemented_by: [REQ-D024, REQ-D025]
 - id: REQ-D024
   kind: derived
   status: decided
@@ -1383,3 +1383,43 @@ requirements:
   files: [src/core/googleProbe.ts, src/core/signinHealth.ts, src/core/reauth.ts, src/cli.ts, src/core/finish.ts, bin/cc.mjs, scripts/run-reauth.ps1, test/google-probe.test.ts]
   tools: [cc_reauth]
   decision: {quote: "if it could be done entirely with code that would be the most ideal", at: '2026-12-10 17:47 UTC', source: "the owner's message in the rules channel, add-ons thread; the refresh-token request as the check is NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U026}
+- id: REQ-D025
+  kind: derived
+  status: decided
+  title: A raised sign-in alert is emailed through a mail sign-in of its own, and a failed email never hides the alert
+  text: >-
+    Derived from REQ-U026 (10 Dec 2026): the owner answered "Override" to the proposal "daily token renewal as a scheduled
+    task on your machine, with a real Drive check and an email if it fails". Before, a raised alert (REQ-D013/D014) reached
+    no one: CC_ALERT_COMMAND was never set on any host, so the alert was only a log line, a file and an exit code. Now (1)
+    when an alert is raised and an alert-mail config file is present (the path in CC_ALERT_MAIL_CONFIG), cc sends one email
+    through the Gmail API (users/me/messages/send) to the config's `to` address, with an access token from one refresh-token
+    request made with the credentials.json and token.json in the config's `secretsDir` on this machine. (2) The email's
+    subject names how many sign-ins need attention; its body is the ALERT lines and the machine name, plain text. (3) The
+    mail sign-in is separate from the sign-ins it reports on: a `secretsDir` equal to any connector's secretsDir in the
+    registry is refused, so the email does not die with the sign-in it reports. (4) A missing config, an unreadable config,
+    a refused mail sign-in, Google unreachable or a send Google does not accept adds one line saying the email was not sent
+    and why, in a few fixed words; the alert file, the ALERT lines and exit 1 stay. (5) No token, client secret, client id
+    or recipient address appears in a printed line; nothing Google returns is kept. (6) Nothing is sent when no alert is
+    raised. (7) scripts/run-reauth.ps1 sets CC_ALERT_MAIL_CONFIG to alert-mail.json in the deploy base when that file
+    exists. A separate mail sign-in with the gmail.send scope, and the config file naming it, are NOT created by this
+    change: switching the email on sends mail in the owner's name and adds a scope to his Google sign-in, which waits in
+    the final approval. The design (Gmail API, a separate sign-in, a config file) is NOT FROM HIS WORDS: FOR HIS REVIEW.
+  acceptance:
+  - {id: REQ-D025.AC1, text: "When an alert is raised and CC_ALERT_MAIL_CONFIG names a readable config {to, secretsDir}, one refresh-token request is made with that secretsDir's credentials.json and token.json, then one POST to Gmail users/me/messages/send carrying a base64url RFC 2822 message to `to`."}
+  - {id: REQ-D025.AC2, text: "The message's subject names how many sign-ins need attention (or that the renewal run failed); its body is the ALERT lines and the machine name, plain text."}
+  - {id: REQ-D025.AC3, text: "A config whose secretsDir is the secretsDir of any connector in the registry is refused before anything is sent."}
+  - {id: REQ-D025.AC4, text: "No config, an unreadable config, a refused mail sign-in, Google unreachable or a send not accepted each add one line 'ALERT email not sent (<reason>)'; the alert file, the ALERT lines and exit 1 stay; a sent email adds 'alert email sent'."}
+  - {id: REQ-D025.AC5, text: "No token, client secret, client id or recipient address appears in any printed line."}
+  - {id: REQ-D025.AC6, text: "Nothing is sent when no alert is raised."}
+  - {id: REQ-D025.AC7, text: "run-reauth.ps1 sets CC_ALERT_MAIL_CONFIG to alert-mail.json in the deploy base when that file exists."}
+  test_cases:
+  - {id: TC-D025-01, ac: REQ-D025.AC1, kind: positive, test: "test/alert-mail.test.ts > TC-D025-01 a raised alert makes one token request and one Gmail send to the config's address"}
+  - {id: TC-D025-02, ac: REQ-D025.AC2, kind: positive, test: "test/alert-mail.test.ts > TC-D025-02 the subject counts the sign-ins and the body carries the ALERT lines and the machine name"}
+  - {id: TC-D025-03, ac: REQ-D025.AC3, kind: negative, test: "test/alert-mail.test.ts > TC-D025-03 a config that reuses a connector's secretsDir is refused and nothing is sent"}
+  - {id: TC-D025-04, ac: REQ-D025.AC4, kind: negative, test: "test/alert-mail.test.ts > TC-D025-04 no config, a refused mail sign-in, no answer and a refused send each add one not-sent line and keep exit 1"}
+  - {id: TC-D025-05, ac: REQ-D025.AC5, kind: negative, test: "test/alert-mail.test.ts > TC-D025-05 no token, secret, client id or recipient address in any line"}
+  - {id: TC-D025-06, ac: REQ-D025.AC6, kind: edge, test: "test/alert-mail.test.ts > TC-D025-06 nothing is sent when no alert is raised"}
+  - {id: TC-D025-07, ac: REQ-D025.AC7, kind: positive, test: "test/alert-mail.test.ts > TC-D025-07 the runner sets CC_ALERT_MAIL_CONFIG when alert-mail.json exists"}
+  files: [src/core/alertMail.ts, src/core/signinHealth.ts, src/cli.ts, scripts/run-reauth.ps1, test/alert-mail.test.ts]
+  tools: [cc_reauth]
+  decision: {quote: "Override", at: '2026-12-10 17:50 UTC', source: "the owner's answer in the rules channel, add-ons thread, to the proposal of a real Drive check and an email if it fails; the Gmail API, the separate mail sign-in and the config file are NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U026}
