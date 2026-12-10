@@ -136,6 +136,7 @@ export interface ItemResult {
 }
 
 export interface RunResult {
+  /** True only after the requested operation succeeds; false with jobStatus=running means pending. */
   ok: boolean;
   items: ItemResult[];
   /** Present when the work was started as a job (REQ-D003). */

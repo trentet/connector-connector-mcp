@@ -147,7 +147,7 @@ export function buildMcpServer(opts: AppOptions): McpServer {
         "Add, remove, update, list, verify or probe MCP connectors on claude.ai, ChatGPT and Grok, or poll a job with op=status. Takes registry ids only (see cc_list_registry); " +
         "secrets are resolved inside the server and never returned. Idempotent. Use dry_run first if unsure. " +
         "A run that opens a browser is started as a job and is not cancelled if the client disconnects or times out. " +
-        "If the work has not finished in a few seconds the tool returns a job_id; poll with op=status and that job_id. " +
+        "If the work has not finished in a few seconds the tool returns a job_id, jobStatus=running, and ok=false (pending, not an error or an installation success); poll with op=status and that job_id. " +
         "A second start for the same account while a job is in progress returns the existing job_id and does not open another browser.",
       inputSchema: runInput.shape,
     },
@@ -158,7 +158,7 @@ export function buildMcpServer(opts: AppOptions): McpServer {
         const job = getRunJob(a.job_id);
         if (!job) return { content: [{ type: "text", text: "unknown job_id" }], isError: true };
         const res = jobToResult(job);
-        return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }], isError: !res.ok };
+        return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }], isError: res.jobStatus !== "running" && !res.ok };
       }
       const reg = loadRegistry(opts.registryPath);
       const req = { op: a.op, connectors: a.connectors, platforms: a.platforms as RunRequest["platforms"], dryRun: a.dry_run, includeTest: a.include_test, ifExisting: a.if_existing, account: a.account };
@@ -170,7 +170,7 @@ export function buildMcpServer(opts: AppOptions): McpServer {
       const waitMs = Number(process.env.CC_RUN_WAIT_MS);
       const settled = await settleJob(job.id, Number.isFinite(waitMs) ? waitMs : 2500);
       const res = jobToResult(settled);
-      return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }], isError: !res.ok };
+      return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }], isError: res.jobStatus !== "running" && !res.ok };
     },
   );
   server.registerTool(

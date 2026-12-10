@@ -225,11 +225,12 @@ export function jobToResult(job: RunJob): RunResult {
   const extra = { job_id: job.id || undefined, phase: job.phase, serverPid: job.serverPid, processes: job.processes };
   if (job.status === "running") {
     return {
-      ok: true,
+      // Pending work is not a verified success. The caller must poll.
+      ok: false,
       ...extra,
       jobStatus: "running",
       items: [...job.items],
-      detail: `run started as ${job.id}; poll cc_run op=status job_id=${job.id}. The run is not cancelled if this client disconnects.`,
+      detail: `run started (not yet verified) as ${job.id}; poll cc_run op=status job_id=${job.id}. The run is not cancelled if this client disconnects.`,
     };
   }
   const base = job.result ?? { ok: job.status === "ok", items: job.items };

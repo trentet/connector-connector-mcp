@@ -85,6 +85,7 @@ describe("run jobs (REQ-D003)", () => {
     expect(mid.status).toBe("running");
     expect(jobToResult(mid).job_id).toBe(job.id);
     expect(jobToResult(mid).jobStatus).toBe("running");
+    expect(jobToResult(mid).ok).toBe(false);
     expect(jobToResult(mid).detail).toMatch(/poll cc_run op=status/);
     release();
     const end = await settleJob(job.id, 200);
@@ -157,12 +158,15 @@ describe("cc_run jobs over HTTP (REQ-D003)", () => {
   it("a non-dry-run returns a job_id quickly, and status reports running then the result", async () => {
     const started = await parse(await call({ op: "update", account: "ulostthegamers", connectors: ["helm-secret"], platforms: ["grok"] }));
     expect(started.result.isError).toBeFalsy();
-    const body = JSON.parse(started.result.content[0].text) as { job_id: string; jobStatus: string; detail: string };
+    const body = JSON.parse(started.result.content[0].text) as { job_id: string; jobStatus: string; detail: string; ok: boolean };
     expect(body.jobStatus).toBe("running");
+    expect(body.ok).toBe(false);
     expect(body.job_id).toMatch(/^run_[a-f0-9]{16}$/);
     expect(body.detail).toMatch(/poll cc_run op=status/);
     const mid = await parse(await call({ op: "status", job_id: body.job_id }));
     expect(JSON.parse(mid.result.content[0].text).jobStatus).toBe("running");
+    expect(JSON.parse(mid.result.content[0].text).ok).toBe(false);
+    expect(mid.result.isError).toBeFalsy();
     expect(finished).toBe(0);
     releases[0]();
     await waitForJob(body.job_id);
