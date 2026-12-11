@@ -37,21 +37,40 @@ async function assertSignedIn(page: Page): Promise<void> {
   }
 }
 
-/** The table fills in progressively; wait until the row count is stable, and refuse to report a partial list. */
+/** How long readRows waits for the connector table to settle. A header-only table (a new account with no connectors yet)
+ * must stay header-only for longer than a filled table must stay the same size, so a table still filling is not read as empty. */
+export const LIST_SETTLE = { tries: 40, stableChecks: 3, headerOnlyStableChecks: 8, intervalMs: 800 };
+
+/** Wait until the connector table's row count is stable, and refuse to report a partial list. One row that parses as the
+ * header ("Connector Type Status") is a real, empty list once it has held for LIST_SETTLE.headerOnlyStableChecks reads.
+ * No table at all is never read as empty: the error quotes what the page shows instead. Exported for tests. */
+export async function settleRows(read: () => Promise<string[]>, pageText: () => Promise<string>, pause: (ms: number) => Promise<unknown> = sleep): Promise<string[]> {
+  let texts: string[] = [];
+  let stable = 0, last = -1;
+  for (let i = 0; i < LIST_SETTLE.tries; i++) {
+    texts = await read();
+    stable = texts.length === last && texts.length >= 1 ? stable + 1 : 0;
+    last = texts.length;
+    const headerOnly = texts.length === 1 && parseRow(texts[0]) === undefined;
+    if (stable >= (headerOnly ? LIST_SETTLE.headerOnlyStableChecks : LIST_SETTLE.stableChecks)) return texts;
+    await pause(LIST_SETTLE.intervalMs);
+  }
+  if (texts.length === 0) {
+    const shown = (await pageText().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 300);
+    throw new Error(`connector list did not load: the page shows no connector table; refusing to read that as an empty list (page text: "${shown}")`);
+  }
+  throw new Error(`connector list did not finish loading (${texts.length} rows seen); refusing to report a partial list`);
+}
+
 async function readRows(ctx: AdapterContext): Promise<Row[]> {
   const s = await ctx.session();
   await s.page.goto(sel.listUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
   await s.page.waitForSelector(sel.listRow, { timeout: 20000 }).catch(() => {});
   await assertSignedIn(s.page);
-  let texts: string[] = [];
-  let stable = 0, last = -1;
-  for (let i = 0; i < 40 && stable < 3; i++) {
-    texts = await s.page.$$eval(sel.listRow, (rs) => rs.map((r) => (r as HTMLElement).innerText));
-    stable = texts.length === last && texts.length > 1 ? stable + 1 : 0;
-    last = texts.length;
-    await sleep(800);
-  }
-  if (stable < 3) throw new Error(`connector list did not finish loading (${texts.length} rows seen); refusing to report a partial list`);
+  const texts = await guarded(s, "claude-list", ctx.redact, () => settleRows(
+    () => s.page.$$eval(sel.listRow, (rs) => rs.map((r) => (r as HTMLElement).innerText)),
+    () => s.page.evaluate(() => document.body.innerText),
+  ));
   return texts.map(parseRow).filter((r): r is Row => !!r);
 }
 
