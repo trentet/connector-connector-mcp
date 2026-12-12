@@ -37,12 +37,41 @@ async function assertSignedIn(page: Page): Promise<void> {
   }
 }
 
+export function parsePluginCard(name:string, kind:string, group:string): Row | undefined {
+  const clean=(s:string)=>s.replace(/[\uE000-\uF8FF\u200B-\u200D\u2060\uFEFF]/g,"").trim();
+  const title=clean(name);
+  if(!title || !rx(sel.cards.custom).test(clean(kind))) return undefined;
+  const status=clean(group);
+  return { name:title, custom:true, connected:false, status:status ? status+"; connection unverified" : "connection unverified" };
+}
+
+async function readPluginCards(page:Page):Promise<Row[]> {
+  const spec=sel.cards;
+  let previous="", repeats=0;
+  for(let i=0;i<40;i++){
+    const cards=await page.locator(spec.row).evaluateAll((nodes,cfg)=>nodes.map(node=>{
+      const el=node as HTMLElement;
+      const name=el.querySelector<HTMLElement>(cfg.name)?.innerText||"";
+      const group=el.closest(cfg.section)?.querySelector<HTMLElement>(cfg.heading)?.innerText||"";
+      return [name,el.innerText.split("\n").map(x=>x.trim()).find(x=>new RegExp(cfg.custom,"i").test(x))||"",group];
+    }),spec as Record<string,string>);
+    const key=JSON.stringify(cards);
+    const rows=cards.map(([name,kind,group])=>parsePluginCard(name,kind,group)).filter((r):r is Row=>!!r);
+    repeats=key===previous && rows.length>0 ? repeats+1 : 0;
+    if(repeats>=3) return rows;
+    previous=key;
+    await sleep(800);
+  }
+  throw new Error("Custom connector cards did not stabilize. Refusing an incomplete inventory.");
+}
+
 /** The table fills in progressively; wait until the row count is stable, and refuse to report a partial list. */
 async function readRows(ctx: AdapterContext): Promise<Row[]> {
   const s = await ctx.session();
   await s.page.goto(sel.listUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
-  await s.page.waitForSelector(sel.listRow, { timeout: 20000 }).catch(() => {});
+  await s.page.waitForSelector([sel.listRow,sel.cards.row].join(","), { timeout: 20000 }).catch(() => {});
   await assertSignedIn(s.page);
+  if(await s.page.locator(sel.cards.row).count()) return readPluginCards(s.page);
   let texts: string[] = [];
   let stable = 0, last = -1;
   for (let i = 0; i < 40 && stable < 3; i++) {

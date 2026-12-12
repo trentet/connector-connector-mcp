@@ -5,6 +5,54 @@
   },
   "connectors": [
     {
+      "id": "helm-policy",
+      "name": "HELM Policy Connector",
+      "repo": "trentet/helm-rules",
+      "description": "Load the approved HELM rules and skills in the current thread and report verified progress.",
+      "tier": "test",
+      "platforms": [
+        "claude"
+      ],
+      "url": {
+        "type": "env",
+        "name": "HELM_POLICY_TEST_MCP_URL"
+      },
+      "auth": {
+        "mode": "header",
+        "headerName": "x-api-key",
+        "headerValue": {
+          "type": "env",
+          "name": "HELM_POLICY_UNASSIGNED_DO_NOT_SET"
+        }
+      },
+      "byAccount": {
+        "trenterrolthomas": {
+          "headerValue": {
+            "type": "env",
+            "name": "HELM_POLICY_TEST_KEY_TRENTERROLTHOMAS"
+          }
+        },
+        "trentfromrid": {
+          "headerValue": {
+            "type": "env",
+            "name": "HELM_POLICY_TEST_KEY_TRENTFROMRID"
+          }
+        },
+        "ulostthegamers": {
+          "headerValue": {
+            "type": "env",
+            "name": "HELM_POLICY_TEST_KEY_ULOSTTHEGAMERS"
+          }
+        },
+        "gorgaroth23": {
+          "headerValue": {
+            "type": "env",
+            "name": "HELM_POLICY_TEST_KEY_GORGAROTH23"
+          }
+        }
+      }
+    },
+    {
       "id": "helm-drive",
       "name": "HELM Drive MCP Connector",
       "repo": "trentet/helm-drive-mcp",

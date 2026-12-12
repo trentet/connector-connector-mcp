@@ -8,6 +8,7 @@
     "sign in"
   ],
   "listRow": "tr",
+  "cards": {"row":"[data-testid=\"tabbed-list-item-row-main\"]","name":"[data-testid=\"tabbed-list-item-row-name-line\"]","custom":"^Custom connector$","section":"section","heading":"h2"},
   "add": {
     "dialogHeading": "add custom connector",
     "namePlaceholder": "^name$",
