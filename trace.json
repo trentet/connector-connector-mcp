@@ -40,6 +40,13 @@
   ],
   "use_cases": [
     {
+      "id": "UC-CC-ORIG",
+      "requirements": [
+        "WD-R0"
+      ],
+      "text": "cc's code before this trace file (cc sessions and the rest) is retroactive; this marks old lines after an inserted block so they are not traced to the usage capture."
+    },
+    {
       "id": "UC-US-1",
       "requirements": [
         "UP-R1",
@@ -49,6 +56,14 @@
     }
   ],
   "tests": [
+    {
+      "id": "TC-CC-US-ORIG",
+      "use_case": "UC-CC-ORIG",
+      "requirements": [
+        "WD-R0"
+      ],
+      "file": "test/sessions.test.ts"
+    },
     {
       "id": "TC-CC-US-01",
       "use_case": "UC-US-1",
