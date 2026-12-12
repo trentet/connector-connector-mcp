@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "about": "cc sessions and cc usage-capture for the thread watchdog (docs/SPEC.md section 13). Requirements are his words; DS-10 to DS-13 are my readings. Code before this file is retroactive.",
+  "retroactive_until": "35282b96e5eadb34e5c4a3d39a63d0062055a281",
+  "spec_files": [
+    "docs/SPEC.md"
+  ],
+  "record": [
+    {
+      "id": "cmsg_01PPbkw88pK7E6mSWAtBYSmVJXpL4z8bSTr6BXcJVfjBnz",
+      "at": "2026-12-06T01:38:36Z",
+      "where": "duet:main chat",
+      "text": "I was just making the point that with the way that that rule was that I requested to be programmatically enforced, there should never be a threat that is ever stopped unless it’s for a reason that I myself have specifically given that reason for so that effectively would mean that if everything was working perfectly, then I would only ever need to be notified when something is a needing approval. However, the problem that we have is that if you ever fuck up or it breaks or it doesn’t work, there’s no way for me to tell when that is happening. What do you propose for a solution?",
+      "sha256": "963343c5e8b8346a765ef118aad3965b975e086959e683ad90eb5df7ad26a8de"
+    },
+    {
+      "id": "cmsg_01PPbkw88pK7E6mSWAtBYSmVKDoNghz2JnyCqjpqJxWZtG",
+      "at": "2026-12-12T03:44:08Z",
+      "where": "duet:thread cmsg_01PPbkw88pK7E6mSWAtBYSmVRwwqckGueDJ7vsbxeX8SPY",
+      "text": "Also add an optional toggle for a specific percentage of limit to pause it. Default to 80% and it requires auto resume when that lifts or reduces",
+      "sha256": "b37043b3f23a8b08539a318dc36acb8ee882f9949044c489d63a8becbb47f0d8"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "WD-R0",
+      "source": "cmsg_01PPbkw88pK7E6mSWAtBYSmVJXpL4z8bSTr6BXcJVfjBnz",
+      "quote": "if you ever fuck up or it breaks or it doesn’t work, there’s no way for me to tell when that is happening"
+    },
+    {
+      "id": "UP-R1",
+      "source": "cmsg_01PPbkw88pK7E6mSWAtBYSmVKDoNghz2JnyCqjpqJxWZtG",
+      "quote": "an optional toggle for a specific percentage of limit to pause it"
+    },
+    {
+      "id": "UP-R3",
+      "source": "cmsg_01PPbkw88pK7E6mSWAtBYSmVKDoNghz2JnyCqjpqJxWZtG",
+      "quote": "it requires auto resume when that lifts or reduces"
+    }
+  ],
+  "use_cases": [
+    {
+      "id": "UC-US-1",
+      "requirements": [
+        "UP-R1",
+        "UP-R3"
+      ],
+      "text": "cc reads each account's usage as claude.ai's own usage page loads it, so the watchdog can pause at Trent's percentage and resume by itself when usage goes down (DS-10 to DS-12; the reader's usage field, DS-13, follows from the real capture)."
+    }
+  ],
+  "tests": [
+    {
+      "id": "TC-CC-US-01",
+      "use_case": "UC-US-1",
+      "requirements": [
+        "UP-R1"
+      ],
+      "file": "test/usage-capture.test.ts"
+    },
+    {
+      "id": "TC-CC-US-02",
+      "use_case": "UC-US-1",
+      "requirements": [
+        "UP-R1",
+        "UP-R3"
+      ],
+      "file": "test/usage-capture.test.ts"
+    },
+    {
+      "id": "TC-CC-US-03",
+      "use_case": "UC-US-1",
+      "requirements": [
+        "UP-R1"
+      ],
+      "file": "test/usage-capture.test.ts"
+    },
+    {
+      "id": "TC-CC-US-L1",
+      "use_case": "UC-US-1",
+      "requirements": [
+        "UP-R1",
+        "UP-R3"
+      ],
+      "file": "test/usage-capture.live.mjs",
+      "live": true
+    }
+  ]
+}
