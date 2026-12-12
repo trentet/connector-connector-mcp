@@ -100,6 +100,14 @@ export interface ConnectorDef {
   repo?: string;
   /** Present when this connector's server holds a Google OAuth grant that `cc reauth` must keep alive. */
   googleOAuth?: GoogleOAuthDef;
+  /**
+   * REQ-D024: this entry is a pattern for a connector with one copy on each host it is installed on. It is never registered itself;
+   * each host the hosts file lists for it gives one connector, with "{label}" replaced by the host label everywhere (src/core/perHost.ts).
+   */
+  perHost?: { id: string; name: string };
+  /** REQ-D024: set on a connector built from a perHost pattern: the pattern's id and the host label. Never written in the registry. */
+  perHostOf?: string;
+  host?: string;
 }
 
 /** A repo the Google-coverage guard must not flag: it either legitimately has no connector grant to renew ("exempt") or is expected to get a googleOAuth block once it is deployed ("pending"). */

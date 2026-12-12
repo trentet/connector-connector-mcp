@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { expandPerHost, loadHosts, perHostProblems } from "./perHost.js";
 import { HEADERLESS_PLATFORMS, PLATFORMS, type ConnectorDef, type Registry, type Source } from "./types.js";
 
 const SOURCE_TYPES = ["literal", "env", "envFile", "fileRegex", "vault", "template"];
@@ -89,6 +90,8 @@ export function validateRegistry(r: unknown): { registry?: Registry; errors: str
     if (!googleOnly && c.url === undefined) errors.push(`${w}.url: required (only a Google-only entry, with a googleOAuth block and platforms [], may omit it)`);
     else if (!googleOnly || c.url !== undefined) checkSource(c.url as Source, `${w}.url`, errors);
     if (c.auth?.headerValue) checkSource(c.auth.headerValue, `${w}.auth.headerValue`, errors);
+    if (c.perHostOf !== undefined || c.host !== undefined) errors.push(`${w}: perHostOf and host are set by cc for a per-host connector, never written in the registry (REQ-D024)`);
+    errors.push(...perHostProblems(c, w)); // REQ-D024
   });
   (reg.googleOAuthExemptions ?? []).forEach((x, i) => {
     const w = `googleOAuthExemptions[${i}]`;
@@ -99,7 +102,13 @@ export function validateRegistry(r: unknown): { registry?: Registry; errors: str
   return errors.length ? { errors } : { registry: reg, errors };
 }
 
-export function loadRegistry(path: string): Registry {
+/** The registry file, checked, with every perHost pattern replaced by one connector per host the hosts file lists for it (REQ-D024). */
+export function loadRegistry(path: string, hostsFile?: string): Registry {
+  return expandPerHost(loadRegistryPatterns(path), loadHosts(hostsFile));
+}
+
+/** The registry file as written, checked, with its perHost patterns left as patterns (for `cc hosts`, REQ-D024). */
+export function loadRegistryPatterns(path: string): Registry {
   const { registry, errors } = validateRegistry(JSON.parse(fs.readFileSync(path, "utf8")));
   if (!registry) throw new Error("invalid registry:\n  " + errors.join("\n  "));
   return registry;
