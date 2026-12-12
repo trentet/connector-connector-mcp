@@ -12,6 +12,8 @@
   "add": {
     "dialogHeading": "add custom connector",
     "namePlaceholder": "^name$",
+    "serverURLInput": "input[type=url]",
+    "nameLabel": "^(name|connector name|display name)$",
     "urlPlaceholder": "mcp server url",
     "continueButton": "^continue$",
     "serverWarningContinue": "continue anyway",

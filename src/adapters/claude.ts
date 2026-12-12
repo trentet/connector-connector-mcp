@@ -100,8 +100,15 @@ async function doAdd(ctx: AdapterContext, c: ResolvedConnector): Promise<void> {
     await assertSignedIn(page);
     await page.getByRole("heading", { name: rx(a.dialogHeading) }).or(page.getByText(rx(a.dialogHeading))).first().waitFor({ timeout: 15000 });
   });
-  await g("fill-name", () => domFill(page.getByPlaceholder(rx(a.namePlaceholder)), c.name));
-  await g("fill-url", () => domFill(page.getByPlaceholder(rx(a.urlPlaceholder)), c.url));
+  const dialog = page.getByRole("dialog").filter({has:page.getByText(rx(a.dialogHeading))}).first();
+  const urlField = dialog.locator(a.serverURLInput);
+  const urlFirst = await urlField.count() === 1 && !(await dialog.getByPlaceholder(rx(a.namePlaceholder)).count());
+  if(urlFirst){
+    await g("fill-server-url", () => domFill(urlField, c.url));
+  } else {
+    await g("fill-name", () => domFill(page.getByPlaceholder(rx(a.namePlaceholder)), c.name));
+    await g("fill-url", () => domFill(page.getByPlaceholder(rx(a.urlPlaceholder)), c.url));
+  }
   await g("continue", async () => {
     await domClick(page.getByRole("button", { name: rx(a.continueButton) }).first());
     await sleep(2500);
@@ -140,6 +147,14 @@ async function doAdd(ctx: AdapterContext, c: ResolvedConnector): Promise<void> {
       if (await page.getByText(/choose a header name/i).count()) throw new Error("header name was not accepted");
     });
   }
+  if(urlFirst){
+    await g("verify-name",async()=>{
+      const field=dialog.getByRole("textbox",{name:rx(a.nameLabel)}).or(dialog.getByPlaceholder(rx(a.namePlaceholder))).first();
+      await field.waitFor({state:"visible",timeout:6000});
+      if(await field.inputValue()!==c.name)await domFill(field,c.name);
+      if(await field.inputValue()!==c.name)throw Error("Unverified connector name; registration stopped");
+    });
+  }
   await g("final-submit", async () => {
     await domClick(page.getByRole("button", { name: rx(a.finalSubmit) }).last());
     await sleep(3000);
@@ -149,7 +164,7 @@ async function doAdd(ctx: AdapterContext, c: ResolvedConnector): Promise<void> {
 async function connectIfNeeded(ctx: AdapterContext, name: string): Promise<Row | undefined> {
   const s = await ctx.session();
   await s.page.goto(sel.listUrl, { waitUntil: "domcontentloaded" });
-  await s.page.waitForSelector(sel.listRow, { timeout: 20000 }).catch(() => {});
+  await s.page.waitForSelector([sel.listRow,sel.cards.row].join(","), { timeout: 20000 }).catch(() => {});
   // Same substring-match hazard as remove() (fixed above): hasText on a plain string matches
   // "name" as a prefix too, so this must resolve the exact row by parsed name, not loose hasText.
   const rowTexts = await s.page.$$eval(sel.listRow, (rs) => rs.map((r) => (r as HTMLElement).innerText));
