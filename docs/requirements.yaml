@@ -3,7 +3,7 @@
 # behaviour is not backfilled here; gate.code and gate.tools_in_scope list exactly what this ledger covers.
 gate:
   id_pattern: '\b(?:REQ-[UDG]\d{3}|ACCT-(?:\d{3}|[PCV]\d{2}))\b'
-  code: ['^src/core/signInMethod\.ts$', '^src/core/accountChoice\.ts$', '^src/core/accountRegistry\.ts$', '^src/core/accounts\.ts$', '^src/core/vaultClient\.ts$', '^src/adapters/grok\.ts$', '^src/browser/googleConsent\.ts$', '^src/core/signinHealth\.ts$', '^src/cli\.ts$', '^src/server/app\.ts$', '^src/core/runner\.ts$', '^src/adapters/grokLoginWait\.ts$', '^src/core/runJobs\.ts$', '^src/core/jobProcs\.ts$', '^src/browser/chrome\.ts$', '^src/browser/identity\.ts$', '^src/browser/signin\.ts$', '^src/adapters/types\.ts$', '^src/browser/seed\.ts$', '^scripts/req_gate\.py$', '^scripts/hooks/[^/.]+$']
+  code: ['^src/core/signInMethod\.ts$', '^src/core/perHost\.ts$', '^src/core/accountChoice\.ts$', '^src/core/accountRegistry\.ts$', '^src/core/accounts\.ts$', '^src/core/vaultClient\.ts$', '^src/adapters/grok\.ts$', '^src/browser/googleConsent\.ts$', '^src/core/signinHealth\.ts$', '^src/cli\.ts$', '^src/server/app\.ts$', '^src/core/runner\.ts$', '^src/adapters/grokLoginWait\.ts$', '^src/core/runJobs\.ts$', '^src/core/jobProcs\.ts$', '^src/browser/chrome\.ts$', '^src/browser/identity\.ts$', '^src/browser/signin\.ts$', '^src/adapters/types\.ts$', '^src/browser/seed\.ts$', '^scripts/req_gate\.py$', '^scripts/hooks/[^/.]+$']
   tests: ['^test/.+\.ts$']
   tool_files: ['^src/server/app\.ts$']
   tools_in_scope: [cc_signin, cc_run, cc_reauth]
@@ -1326,3 +1326,56 @@ requirements:
   files: [src/core/accounts.ts, src/core/runner.ts, src/server/app.ts, src/cli.ts, docs/SPEC.md, test/accounts-outside-code.test.ts]
   tools: [cc_signin, cc_run]
   decision: {quote: "require a code change just to add another account", at: '2026-12-09 23:23 UTC', source: "the owner's message in the masters channel; the design is NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U025}
+- id: REQ-U026
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-12-12'
+  source: 'owner messages in his main channel, 2026-12-12 03:20:47 UTC (cmsg_01PPbkw88pK7E6mSWAtBYSmVWr6RZkV7dvR2iG3opxmj5y) and 03:22:27 UTC, edited 03:22:49 UTC (cmsg_01PPbkw88pK7E6mSWAtBYSmVHgXD8oNmyPL92Sv9umwAwA)'
+  quotes:
+  - "Literally, nothing is allowed to be distinctively preserved for any host ever unless I’m the one who does it"
+  - "Right now, the only things that have an actual dedicated reservation are for the stuff that requires GPU, which there’s only one house that has the GPU. Not talking about like desktop control but like anything where it has to actually reserve a quality GPU."
+  implemented_by: [REQ-D024]
+- id: REQ-D024
+  kind: derived
+  status: decided
+  title: A connector with a copy on each host it is installed on is a pattern in the registry; its hosts come from the host's hosts file, never from code
+  text: >-
+    Derived from REQ-U026 (12 Dec 2026). HELM Shell needs no GPU, so it has no reserved host: it goes on every host
+    it applies to, and each copy is its own connector. Before, the registry knew one HELM Shell at one fixed address.
+    Now (1) a registry entry with a perHost block {id, name} is a pattern and is never registered itself; perHost.id
+    holds "{label}" exactly once and perHost.name holds it. (2) The host of every address of a pattern (url and
+    urlByPlatform) and every secret reference (envFile, fileRegex, vault, env, also in auth.headerValue) holds
+    "{label}", so no two hosts share an address or a secret; a pattern carries no googleOAuth or byAccount block, and
+    perHostOf and host are never written in the registry. (3) cc reads the hosts of each pattern from the host's
+    hosts file: CC_HOSTS_FILE, else hosts.json in cc's data folder (CC_DATA_DIR, else the HELM data root); a missing
+    file means no host has a copy. Each listed host label (lower-case letters, digits and dashes) gives one connector
+    with "{label}" replaced by the label everywhere and perHostOf and host set; a host listed for an id that is not a
+    pattern, a bad label, a label listed twice, or a built id that is already taken is refused. (4) cc hosts record
+    <pattern> <label> adds a host after the install pipeline installs the copy there, and cc hosts forget removes it
+    after the copy is removed: one replace (temporary file, then rename), read back; recording a listed host writes
+    nothing. cc hosts lists each pattern with its hosts. (5) No host label and no per-host connector is named in src/.
+    The registry gets two patterns, helm-shell-per-host and helm-shell-per-host-test, matching helm-terminal-mcp's
+    per-host install (shell-<label>.trentt.me and shell-<label>-test.trentt.me, secrets in the vault under
+    helm-terminal-mcp/<label>/<env>/<KEY>); the existing helm-shell entry is left as it is. The design (patterns,
+    the hosts file, recording by the pipeline) is NOT FROM HIS WORDS: FOR HIS REVIEW.
+  acceptance:
+  - {id: REQ-D024.AC1, text: "A pattern is never a connector: with no hosts listed for it, cc has no connector from it."}
+  - {id: REQ-D024.AC2, text: "Each listed host gives one connector whose id, name, address host and every secret reference hold that host's label and no other's, with perHostOf and host set."}
+  - {id: REQ-D024.AC3, text: "A pattern whose address host or any secret reference lacks {label}, or that is malformed, is refused by the registry check."}
+  - {id: REQ-D024.AC4, text: "A host listed for an id that is not a pattern, a bad or repeated label, and an id clash are refused; nothing is guessed."}
+  - {id: REQ-D024.AC5, text: "cc hosts record and forget change the host's hosts file by one replace, read it back, write nothing when there is nothing to change, and refuse a non-pattern, a bad label or a clash before writing."}
+  - {id: REQ-D024.AC6, text: "The hosts file is CC_HOSTS_FILE, else hosts.json in cc's data folder; src/ names no host and no per-host connector; cc hosts lists each pattern with its hosts."}
+  test_cases:
+  - {id: TC-D024-01, ac: REQ-D024.AC1, kind: edge, test: "test/per-host.test.ts > TC-D024-01 a pattern is never a connector: with no hosts file it gives no connector at all"}
+  - {id: TC-D024-02, ac: REQ-D024.AC2, kind: positive, test: "test/per-host.test.ts > TC-D024-02 each listed host gives one connector with the label in its id, name, address and every secret reference"}
+  - {id: TC-D024-03, ac: REQ-D024.AC3, kind: negative, test: "test/per-host.test.ts > TC-D024-03 a pattern whose address or any secret reference lacks {label} is refused, naming each"}
+  - {id: TC-D024-04, ac: REQ-D024.AC3, kind: negative, test: "test/per-host.test.ts > TC-D024-04 a malformed pattern is refused: id without exactly one {label}, name without it, googleOAuth, byAccount, own id with {label}, unknown fields"}
+  - {id: TC-D024-05, ac: REQ-D024.AC4, kind: negative, test: "test/per-host.test.ts > TC-D024-05 a host listed for an id that is not a pattern, a bad label, or an id clash is refused and nothing is guessed"}
+  - {id: TC-D024-06, ac: REQ-D024.AC5, kind: positive, test: "test/per-host.test.ts > TC-D024-06 record writes the host once and reads it back; recording it again writes nothing; forget removes it"}
+  - {id: TC-D024-07, ac: REQ-D024.AC5, kind: negative, test: "test/per-host.test.ts > TC-D024-07 record refuses an id that is not a pattern, a bad label and an id clash, and writes nothing"}
+  - {id: TC-D024-08, ac: REQ-D024.AC6, kind: positive, test: "test/per-host.test.ts > TC-D024-08 the hosts file is the host's own: CC_HOSTS_FILE, else hosts.json in cc's data folder"}
+  - {id: TC-D024-09, ac: REQ-D024.AC6, kind: negative, test: "test/per-host.test.ts > TC-D024-09 src/ names no host and no per-host connector"}
+  - {id: TC-D024-10, ac: REQ-D024.AC6, kind: positive, test: "test/per-host.test.ts > TC-D024-10 cc hosts lists each pattern with its hosts, and record/forget work from the command line"}
+  files: [src/core/perHost.ts, src/core/registry.ts, src/core/types.ts, src/cli.ts, registry/connectors.json, docs/SPEC.md, test/per-host.test.ts]
+  decision: {quote: "nothing is allowed to be distinctively preserved for any host ever unless I’m the one who does it", at: '2026-12-12 03:20 UTC', source: "the owner's message in his main channel; the design is NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U026}

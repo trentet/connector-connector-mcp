@@ -1,5 +1,6 @@
 import path from "node:path";
-import { loadRegistry } from "./core/registry.js";
+import { loadRegistry, loadRegistryPatterns } from "./core/registry.js";
+import { forgetHost, hostsPath, loadHosts, recordHost } from "./core/perHost.js";
 import { ADAPTERS } from "./adapters/index.js";
 import { audit } from "./audit.js";
 import { coverage, formatReport as formatGoogleReport, scanGithub, scanLocal, type Finding } from "./googleCoverage.js";
@@ -14,7 +15,9 @@ import { formatReport, runThreads } from "./threads.js";
 import { PLATFORMS, type Op, type Platform } from "./core/types.js";
 
 const OPS: Op[] = ["add", "remove", "update", "list", "verify", "probe"];
-const USAGE = `cc accounts                               (list the accounts: id, email, platforms, master profile, and the file they come from: the host's accounts file, else the repository's seed; REQ-D023)
+const USAGE = `cc hosts [--registry <path>]               (per-host connectors, REQ-D024: each perHost pattern, the hosts it has a copy on and the connector id on each, from the host's hosts file)
+cc hosts record|forget <pattern-id> <host-label> [--registry <path>]   (the install pipeline records a host after it installs a copy there, and forgets it after it removes the copy; read back)
+cc accounts                               (list the accounts: id, email, platforms, master profile, and the file they come from: the host's accounts file, else the repository's seed; REQ-D023)
   --account takes an account id or its email address; an email no accounts file lists is a new account (id = the part before the @), recorded in the host's accounts file after a confirmed cc browser signin
 cc browser signin [--account <id>] [--wait-for-vault <minutes>]   (sign the account in to claude.ai with Google, password from its vault entry; waits for the entry when it is missing)
 cc browser seed [--from-port <port>] [--account <id>]   (one-time: copy platform sign-ins from a signed-in Chrome into the account's cold master profile)
@@ -174,6 +177,30 @@ export async function main(argv: string[]): Promise<number> {
     if (pa.json) console.log(JSON.stringify(rep, null, 2));
     else for (const l of formatReport(rep)) console.log(l);
     return rep.ok ? 0 : 1;
+  }
+  if (args[0] === "hosts") { // REQ-D024
+    const ri = args.indexOf("--registry");
+    const regPath = ri >= 0 ? path.resolve(args[ri + 1]) : path.resolve("registry", "connectors.json");
+    const rest = args.filter((_, i) => i !== ri && i !== ri + 1 || ri < 0).slice(1);
+    try {
+      const reg = loadRegistryPatterns(regPath);
+      if (rest[0] === "record" || rest[0] === "forget") {
+        const [verb, pattern, label] = rest;
+        if (!pattern || !label) { console.error(`cc hosts ${verb} needs <pattern-id> <host-label>`); return 2; }
+        const r = verb === "record" ? recordHost(reg, pattern, label) : forgetHost(pattern, label);
+        console.log(`${pattern} ${label}: ${r} (${hostsPath()})`);
+        return 0;
+      }
+      if (rest.length) { console.error(`unknown: cc hosts ${rest.join(" ")}`); return 2; }
+      const h = loadHosts();
+      const expanded = loadRegistry(regPath);
+      console.log(`hosts from: ${h.source ?? "-"}`);
+      for (const c of reg.connectors.filter((x) => x.perHost)) {
+        const inst = expanded.connectors.filter((x) => x.perHostOf === c.id);
+        console.log(`${c.id.padEnd(28)} ${inst.length ? inst.map((x) => `${x.host}=${x.id}`).join(", ") : "(no host has a copy)"}`);
+      }
+      return 0;
+    } catch (e) { console.error(e instanceof Error ? e.message : String(e)); return 1; }
   }
   if (args[0] === "accounts") {
     const all = loadAccounts();

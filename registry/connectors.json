@@ -131,6 +131,133 @@
       ]
     },
     {
+      "id": "helm-shell-per-host",
+      "name": "HELM Shell per host (pattern)",
+      "perHost": {
+        "id": "helm-shell-{label}",
+        "name": "HELM Shell {label}"
+      },
+      "repo": "trentet/helm-terminal-mcp",
+      "description": "REQ-D024 pattern, never registered itself: a production HELM Shell copy on each host it is installed on (shell-{label}.trentt.me), each with its own secrets in the vault. The hosts come from the host's hosts file, recorded by the install pipeline (cc hosts record).",
+      "url": {
+        "type": "template",
+        "template": "https://shell-{label}.trentt.me/mcp?shell_secret={{shellSecret}}",
+        "variables": {
+          "shellSecret": {
+            "type": "vault",
+            "label": "helm-terminal-mcp/{label}/production/SHELL_MCP_SHELL_SECRET"
+          }
+        }
+      },
+      "urlByPlatform": {
+        "chatgpt": {
+          "type": "template",
+          "template": "https://shell-{label}.trentt.me/mcp?shell_secret={{shellSecret}}&token={{bearerToken}}",
+          "variables": {
+            "shellSecret": {
+              "type": "vault",
+              "label": "helm-terminal-mcp/{label}/production/SHELL_MCP_SHELL_SECRET"
+            },
+            "bearerToken": {
+              "type": "vault",
+              "label": "helm-terminal-mcp/{label}/production/SHELL_MCP_BEARER_TOKEN"
+            }
+          }
+        },
+        "grok": {
+          "type": "template",
+          "template": "https://shell-{label}.trentt.me/mcp?shell_secret={{shellSecret}}&token={{bearerToken}}",
+          "variables": {
+            "shellSecret": {
+              "type": "vault",
+              "label": "helm-terminal-mcp/{label}/production/SHELL_MCP_SHELL_SECRET"
+            },
+            "bearerToken": {
+              "type": "vault",
+              "label": "helm-terminal-mcp/{label}/production/SHELL_MCP_BEARER_TOKEN"
+            }
+          }
+        }
+      },
+      "auth": {
+        "mode": "header",
+        "headerName": "x-api-key",
+        "headerValue": {
+          "type": "vault",
+          "label": "helm-terminal-mcp/{label}/production/SHELL_MCP_BEARER_TOKEN"
+        }
+      },
+      "platforms": [
+        "claude",
+        "chatgpt",
+        "grok"
+      ]
+    },
+    {
+      "id": "helm-shell-per-host-test",
+      "name": "HELM Shell per host TEST (pattern)",
+      "perHost": {
+        "id": "helm-shell-{label}-test",
+        "name": "HELM Shell {label} TEST"
+      },
+      "repo": "trentet/helm-terminal-mcp",
+      "description": "REQ-D024 pattern, never registered itself: a test HELM Shell copy on each host it is installed on (shell-{label}-test.trentt.me), each with its own secrets in the vault. The hosts come from the host's hosts file, recorded by the install pipeline (cc hosts record).",
+      "url": {
+        "type": "template",
+        "template": "https://shell-{label}-test.trentt.me/mcp?shell_secret={{shellSecret}}",
+        "variables": {
+          "shellSecret": {
+            "type": "vault",
+            "label": "helm-terminal-mcp/{label}/test/SHELL_MCP_SHELL_SECRET"
+          }
+        }
+      },
+      "urlByPlatform": {
+        "chatgpt": {
+          "type": "template",
+          "template": "https://shell-{label}-test.trentt.me/mcp?shell_secret={{shellSecret}}&token={{bearerToken}}",
+          "variables": {
+            "shellSecret": {
+              "type": "vault",
+              "label": "helm-terminal-mcp/{label}/test/SHELL_MCP_SHELL_SECRET"
+            },
+            "bearerToken": {
+              "type": "vault",
+              "label": "helm-terminal-mcp/{label}/test/SHELL_MCP_BEARER_TOKEN"
+            }
+          }
+        },
+        "grok": {
+          "type": "template",
+          "template": "https://shell-{label}-test.trentt.me/mcp?shell_secret={{shellSecret}}&token={{bearerToken}}",
+          "variables": {
+            "shellSecret": {
+              "type": "vault",
+              "label": "helm-terminal-mcp/{label}/test/SHELL_MCP_SHELL_SECRET"
+            },
+            "bearerToken": {
+              "type": "vault",
+              "label": "helm-terminal-mcp/{label}/test/SHELL_MCP_BEARER_TOKEN"
+            }
+          }
+        }
+      },
+      "auth": {
+        "mode": "header",
+        "headerName": "x-api-key",
+        "headerValue": {
+          "type": "vault",
+          "label": "helm-terminal-mcp/{label}/test/SHELL_MCP_BEARER_TOKEN"
+        }
+      },
+      "platforms": [
+        "claude",
+        "chatgpt",
+        "grok"
+      ],
+      "tier": "test"
+    },
+    {
       "id": "helm-relay",
       "name": "HELM Relay",
       "description": "HELM Relay: routes shell_exec and shell_job_* to enrolled hosts (agents) over SSH; runs nothing locally. Two credentials: x-api-key header and shell_secret in the URL (token also in the URL for ChatGPT/Grok).",
