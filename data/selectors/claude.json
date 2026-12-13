@@ -2,12 +2,25 @@
   "_note": "Flow + selector map for the claude adapter. Data, not code: fix UI drift here. Regex strings are case-insensitive.",
   "addUrl": "https://claude.ai/customize/connectors?modal=add-custom-connector",
   "listUrl": "https://claude.ai/customize/connectors/yours",
+  "listUrls": [
+    "https://claude.ai/customize/connectors/yours",
+    "https://claude.ai/customize/connectors"
+  ],
+  "_listUrlsNote": "Tried in order. claude.ai moved connectors under Customize > Connectors (Plugins page, seen 13 Dec 2026); the /yours table may no longer exist.",
   "signedOutMarkers": [
     "continue with google",
     "log in",
     "sign in"
   ],
   "listRow": "tr",
+  "listRows": [
+    "tr",
+    "main [role=row]",
+    "main li",
+    "main a[href*='/customize/connectors/']"
+  ],
+  "_listRowsNote": "Tried in order on each list page; the first whose rows parse as connectors is used. Rows that never parse are refused, never read as an empty list.",
+  "listStatusLine": "^(connected|connect|disconnected|not connected|reconnect|needs .+|error.*|failed.*)$",
   "add": {
     "dialogHeading": "add custom connector",
     "namePlaceholder": "^name$",
@@ -15,12 +28,16 @@
     "continueButton": "^continue$",
     "serverWarningContinue": "continue anyway",
     "noSignInRadio": "no sign-in",
-    "addHeaderText": "add header",
+    "addHeaderText": "^(\\+\\s*)?(add header|add extra header)$",
     "headerNameCombobox": "header name",
     "headerValueTextbox": "^(value|header value)$",
     "finalSubmit": "^(add|save)$",
     "rowConnectButton": "^connect$",
-    "duplicateUrlText": "already exists in your organization"
+    "duplicateUrlText": "already exists in your organization",
+    "otherOptionsText": "^other options$",
+    "signInMethodControl": "sign-in method",
+    "openAddButton": "^(\\+\\s*)?add$",
+    "openAddMenuItem": "add custom connector"
   },
   "remove": {
     "moreButton": "more|options|menu|actions",

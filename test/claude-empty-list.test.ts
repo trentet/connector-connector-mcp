@@ -77,7 +77,7 @@ describe("claude adapter list reads through settleRows", () => {
     vi.useFakeTimers();
     const { ctx, shots } = ctxFor([], "Customize Connectors nothing here");
     const p = claudeAdapter().list(ctx);
-    const done = expect(p).rejects.toThrow(/claude-list failed: connector list did not load: .*page text: "Customize Connectors nothing here".*\(screenshot: /);
+    const done = expect(p).rejects.toThrow(/claude-list failed: connector list did not load on any list page; .*connector list did not load: .*page text: "Customize Connectors nothing here".*\(screenshot: /);
     await vi.runAllTimersAsync();
     await done;
     expect(shots).toHaveLength(1);
