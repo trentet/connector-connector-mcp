@@ -201,7 +201,42 @@ export class GateTransport implements Transport {
   }
 }
 
+/** A host definition can be shared by multiple renewers. On the destination itself,
+ * use the same account's local filesystem rather than require an SSH key to itself.
+ * Literal address and OS/account matching are mandatory. Never reinterpret a gate,
+ * DNS alias, custom-port service, different account, or non-local path. */
+export interface LocalHostIdentity {
+  platform: NodeJS.Platform;
+  username: string;
+  addresses: readonly string[];
+}
+
+function localHostIdentity(): LocalHostIdentity | undefined {
+  try {
+    return {
+      platform: os.platform(),
+      username: os.userInfo().username,
+      addresses: Object.values(os.networkInterfaces()).flatMap(entries => (entries ?? []).map(entry => entry.address)),
+    };
+  } catch { return undefined; }
+}
+
+export function isLocalSshTarget(def: GoogleOAuthDef, own = localHostIdentity()): boolean {
+  const host = def.host;
+  if (!host || !own || host.transport === "gate" || (host.port !== undefined && host.port !== 22)) return false;
+  const windows = own.platform === "win32";
+  if ((host.os ?? "windows") !== (windows ? "windows" : "posix")) return false;
+  const target = /^([^@]+)@([0-9.]+)$/.exec(host.ssh);
+  if (!target || !own.addresses.includes(target[2])) return false;
+  const sameUser = windows ? target[1].toLowerCase() === own.username.toLowerCase() : target[1] === own.username;
+  if (!sameUser) return false;
+  // The remote directory already contains an explicit absolute path. Do not expand
+  // remote variables or reinterpret a UNC path as a local disk.
+  return windows ? /^[A-Za-z]:[\\/]/.test(def.secretsDir) : path.posix.isAbsolute(def.secretsDir);
+}
+
 export function transportFor(def: GoogleOAuthDef): Transport {
   if (def.host?.transport === "gate") return new GateTransport(def);
-  return def.host ? new SshTransport(def.host) : new LocalTransport();
+  if (def.host && !isLocalSshTarget(def)) return new SshTransport(def.host);
+  return new LocalTransport();
 }
