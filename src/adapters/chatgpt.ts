@@ -1,3 +1,4 @@
+import { ensureChatGPTSignedIn } from "./chatgptSignIn.js";
 import { refreshPluginUI } from "./chatgptRefresh.js";
 import { readChatGPTInstalledToolCatalog, inputContractCatalog } from "./chatgptCatalog.js";
 import { readLiveServerToolCatalog } from "../core/liveToolCatalog.js";
@@ -9,8 +10,6 @@ import path from "node:path";
 import type { Page } from "patchright";
 import { guarded } from "../browser/chrome.js";
 import { sleep } from "../browser/dom.js";
-import { deleteCredential, getCredential, signInStore, waitForCredential } from "../core/vaultClient.js";
-import { detectSignInOptions, loadSignInOptions, resolveSignInMethod } from "../core/signInMethod.js";
 import * as acctRule from "../core/accountChoice.js";
 import type { AdapterContext, AdapterOutcome, PlatformAdapter } from "./types.js";
 
@@ -22,65 +21,11 @@ async function signedIn(page: Page): Promise<boolean> {
   return !(sel.signedOutMarkers as string[]).some((m) => body.includes(m));
 }
 
-/**
- * Login: "Continue with Google" (Google is already signed in in the profile; password only if asked), then OpenAI's SMS
- * code. The code is never typed by a human into this process: the operator submits it to a one-time vault entry
- * (vault_request_secret) which is read here, entered, and deleted.
- */
-async function login(ctx: AdapterContext): Promise<void> {
-  const s = await ctx.session();
-  const page = s.page;
-  const google = await getCredential(sel.loginVaultLabel);
-  const redact = (x: string) => { let o = ctx.redact(x); for (const v of [google?.password, google?.username]) if (v) o = o.split(v).join("<REDACTED>"); return o; };
-  await guarded(s, "chatgpt-login", redact, async () => {
-    await page.goto(sel.loginUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
-    await sleep(2500);
-    const popupP = s.context.waitForEvent("page", { timeout: 6000 }).catch(() => null);
-    await page.getByRole("button", { name: rx(sel.login.continueWithGoogle) }).first().click();
-    const popup = await popupP;
-    let cur = popup ?? page;
-    await cur.waitForLoadState("domcontentloaded").catch(() => {});
-    await sleep(3500);
-    if (cur.url().includes("accounts.google.com")) {
-      if (!google?.password) throw new Error(`Google asked for credentials but vault entry "${sel.loginVaultLabel}" has no password`);
-      // ACCT-C12: the entry's sign-in method (set, else settled from accounts.google.com's options), then a check, not
-      // a default: this flow signs in through "Continue with Google", so the recorded method must be google.
-      const { method } = await resolveSignInMethod({ label: sel.loginVaultLabel, site: "accounts.google.com", entryMethod: google.signInMethod, detect: async () => detectSignInOptions(loadSignInOptions(path.resolve("data", "selectors", "signin-options.json")), "accounts.google.com") }, { ...acctRule.ccMethodErrors, store: signInStore });
-      acctRule.assertFlowMethod("chatgpt.com's Continue with Google login", method, "google");
-      if (await cur.locator(sel.login.googleEmailInput).count()) {
-        await cur.locator(sel.login.googleEmailInput).fill(google.username ?? "");
-        await cur.getByRole("button", { name: rx(sel.login.googleNext) }).click();
-        await sleep(3500);
-      }
-      if (await cur.locator(sel.login.googlePasswordInput).count()) {
-        await cur.locator(sel.login.googlePasswordInput).first().fill(google.password);
-        await cur.getByRole("button", { name: rx(sel.login.googleNext) }).click();
-        await sleep(6000);
-      }
-    }
-    cur = s.context.pages().find((p) => /auth\.openai\.com|chatgpt\.com/.test(p.url())) ?? cur;
-    if (/mfa-challenge/.test(cur.url()) || (await cur.locator(sel.login.mfaCodeInput).count())) {
-      const c = await waitForCredential(sel.smsCodeVaultLabel, sel.smsWaitMinutes * 60 * 1000);
-      if (!c) throw new Error(`OpenAI is waiting for an SMS code; timed out after ${sel.smsWaitMinutes} min waiting for vault entry "${sel.smsCodeVaultLabel}" (operator: vault_request_secret with that label)`);
-      const code = (c.password || c.username || "").replace(/\D/g, "");
-      await cur.locator(sel.login.mfaCodeInput).fill(code);
-      await cur.getByRole("button", { name: rx(sel.login.mfaContinue) }).click();
-      await deleteCredential(sel.smsCodeVaultLabel).catch(() => {});
-      await sleep(7000);
-    }
-  });
-}
-
 async function openPlugins(ctx: AdapterContext): Promise<Page> {
   const s = await ctx.session();
   await s.page.goto(sel.pluginsUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
   await sleep(3500);
-  if (!(await signedIn(s.page))) {
-    await login(ctx);
-    await s.page.goto(sel.pluginsUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
-    await sleep(3500);
-    if (!(await signedIn(s.page))) throw new Error("chatgpt.com still shows signed out after login");
-  }
+  if (new URL(s.page.url()).origin !== "https://chatgpt.com" || !(await signedIn(s.page))) throw new acctRule.AccountNotAuthorizedError("ChatGPT session expired after verification; no plugin action taken");
   return s.page;
 }
 
@@ -185,6 +130,7 @@ const pageHasName = async (ctx: AdapterContext, name: string) => (await readInst
 export function chatgptAdapter(): PlatformAdapter {
   return {
     platform: "chatgpt",
+    ensureSignedIn: (ctx) => ensureChatGPTSignedIn(ctx, sel),
     async probe(ctx) { await openPlugins(ctx); return { status: "ok", detail: "signed in to chatgpt.com" }; },
     async list(ctx) { return { names: await readInstalled(ctx) }; },
     async verify(ctx, c): Promise<AdapterOutcome> {
