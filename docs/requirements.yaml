@@ -1384,7 +1384,12 @@ requirements:
   - {id: TC-D024-08, ac: REQ-D024.AC4, kind: negative, test: "test/claude-plugins-page.test.ts > TC-D024-08 fails with every page's outline and one screenshot when no list page shows connectors"}
   - {id: TC-D024-11, ac: REQ-D024.AC7, kind: positive, test: "test/claude-plugins-page.test.ts > TC-D024-11 the add dialog's last button is found when it reads Add anyway, and still when it reads Add or Save"}
   - {id: TC-D024-10, ac: REQ-D024.AC6, kind: positive, test: "test/claude-plugins-page.test.ts > TC-D024-10 the add dialog's web address box is found by its new label or placeholder, and by the old wording"}
-  files: [src/adapters/claude.ts, data/selectors/claude.json, docs/SPEC.md, test/claude-plugins-page.test.ts, test/claude-empty-list.test.ts]
+  - {id: TC-D024-12, ac: REQ-D024.AC1, kind: positive, test: "test/claude-card-fixture.test.ts > TC-D024-12 uses parent section status instead of the Connectors heading and keeps inactive cards"}
+  - {id: TC-D024-13, ac: REQ-D024.AC7, kind: positive, test: "test/claude-card-fixture.test.ts > TC-D024-13 sets the new name, authentication and header fields; submits inside dialog and reads back"}
+  - {id: TC-D024-14, ac: REQ-D024.AC5, kind: negative, test: "test/claude-card-fixture.test.ts > TC-D024-14 recognizes the actual duplicate URL wording before attempting credentials or submission"}
+  - {id: TC-D024-15, ac: REQ-D024.AC6, kind: positive, test: "test/claude-card-fixture.test.ts > TC-D024-15 uses the list fallback and supports the old dialog name field"}
+  - {id: TC-D024-16, ac: REQ-D024.AC4, kind: positive, test: "test/claude-card-fixture.test.ts > TC-D024-16 removes only the explicitly selected local fixture, and reads absence back"}
+  files: [src/adapters/claude.ts, data/selectors/claude.json, docs/SPEC.md, test/claude-plugins-page.test.ts, test/claude-empty-list.test.ts, test/claude-card-fixture.test.ts]
   decision: {quote: "Fix and reinstall (75%)", at: '2026-12-13 05:22:20 UTC', source: "the owner's answer in the gorgaroth23 connectors thread (message cmsg_01XupCEpQPGJgc69otbHrLVL1KUbVTK1bCXhWY6EaatpWy) to: Can I fix how Connector Connector reads the new claude.ai Plugins page and reinstall it?; the new page forms are NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U026}
 - id: REQ-U027
   kind: user

@@ -18,7 +18,7 @@
     "main [role=row]"
   ],
   "_listRowsNote": "Tried in order on each list page; the first whose rows parse as connectors is used. Rows that never parse are refused, never read as an empty list.",
-  "listStatusLine": "^(connected|connect|active|disconnected|not connected|inactive|disabled|reconnect|needs .+|error.*|failed.*)$",
+  "listStatusLine": "^(connected|connect|active|disconnected|not connected|inactive|not active|needs attention|disabled|reconnect|needs .+|error.*|failed.*)$",
   "add": {
     "dialogHeading": "add custom connector",
     "namePlaceholder": "^name$",
@@ -34,6 +34,7 @@
     "_finalSubmitNote": "Seen 13 Dec 2026 (screenshot of a failed add, read by OCR): with No sign-in on a server that answers without its header, the dialog warns \"This server asked for credentials\" and its last button reads \"Add anyway\"; the page header behind it still has a plain Add button.",
     "rowConnectButton": "^connect$",
     "duplicateUrlText": "already exists in your organization",
+    "duplicateUrlTexts": ["you already have a connector with this url"],
     "otherOptionsText": "^other options$",
     "signInMethodControl": "sign-in method",
     "openAddButton": "^(\\+\\s*)?add$",
@@ -72,7 +73,7 @@
     "button": "button[aria-label^='View ']",
     "label": "^View (.+)$",
     "connectButton": "^connect$",
-    "sectionHeadings": "h2,h3,[role=heading]"
+    "sectionHeadings": "section h2"
   },
   "listConnectedStatus": "^(connected|active)$"
 }

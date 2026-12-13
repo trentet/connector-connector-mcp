@@ -234,7 +234,7 @@ async function doAdd(ctx: AdapterContext, c: ResolvedConnector): Promise<void> {
   await g("check-duplicate-url", async () => {
     // claude.ai refuses a second connector with the same URL ("already exists in your organization").
     const body = (await page.evaluate(() => document.body.innerText)).toLowerCase();
-    if (body.includes(a.duplicateUrlText)) throw new DuplicateUrlError(`claude.ai says a connector with this URL already exists in your organization; "${c.name}" was not added. Use the existing connector or give this one a distinct URL.`);
+    if ([a.duplicateUrlText, ...(a.duplicateUrlTexts ?? [])].some((text: string) => body.includes(text.toLowerCase()))) throw new DuplicateUrlError(`claude.ai says a connector with this URL already exists in your organization; "${c.name}" was not added. Use the existing connector or give this one a distinct URL.`);
   });
   await g("dismiss-server-warning", async () => {
     // A failed live check overlays the dialog with "Continue anyway"; it would cover the header controls.
