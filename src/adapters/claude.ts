@@ -281,7 +281,9 @@ async function doAdd(ctx: AdapterContext, c: ResolvedConnector): Promise<void> {
     });
   }
   await g("final-submit", async () => {
-    await domClick(page.getByRole("button", { name: rx(a.finalSubmit) }).last());
+    // The dialog's own last button: the page header behind it also has an "Add" button (13 Dec 2026).
+    const inDialog = page.getByRole("dialog").last().getByRole("button", { name: rx(a.finalSubmit) });
+    await domClick((await inDialog.count()) ? inDialog.last() : page.getByRole("button", { name: rx(a.finalSubmit) }).last());
     await sleep(3000);
   });
 }

@@ -67,6 +67,11 @@ describe("REQ-D024 claude connector list on the Customize > Connectors page", ()
     expect(url.test("Name")).toBe(false);
     expect(url.test("Search")).toBe(false);
   });
+  it("TC-D024-11 the add dialog's last button is found when it reads Add anyway, and still when it reads Add or Save", () => {
+    const re = new RegExp(sel.add.finalSubmit, "i");
+    for (const ok of ["Add anyway", "Add", "Save"]) expect(re.test(ok)).toBe(true);
+    for (const no of ["Add extra header", "Add custom connector", "Back", "Cancel"]) expect(re.test(no)).toBe(false);
+  });
 });
 
 describe("REQ-D024 claude adapter tries each list page", () => {
