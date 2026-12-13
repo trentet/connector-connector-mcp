@@ -32,3 +32,7 @@ Implementation trace: add code and actual test paths to the repository's existin
 2. Add unit/fault-injection and real-host/client integration tests tied to the IDs above; validate both directions of traceability and run through the existing self-hosted pipeline.
 3. Prove deployment of the exact main commit on intended host/environment, functional dependency operation, rollback and fresh evidence. Record any intentionally disabled or unauthorized scope separately.
 4. Close only after the runtime repair and permanent prevention pass independently. Do not mark these tests as passed from this document.
+
+## Recovery evidence update
+
+21:01 CST: after Vault recovery, helm-drive reauth dry-run passed its configured prerequisites; real renewal refused ACCOUNT_NOT_AUTHORIZED because Google signed-in account could not be read. Vision dry-run still reports remote credentials path not found. Do not bypass account verification or claim reauth completed.
