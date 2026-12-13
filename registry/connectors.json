@@ -14,8 +14,8 @@
         "claude"
       ],
       "url": {
-        "type": "env",
-        "name": "HELM_POLICY_TEST_MCP_URL"
+        "type": "literal",
+        "value": "https://policy-test.trentt.me/mcp"
       },
       "auth": {
         "mode": "header",
@@ -28,26 +28,30 @@
       "byAccount": {
         "trenterrolthomas": {
           "headerValue": {
-            "type": "env",
-            "name": "HELM_POLICY_TEST_KEY_TRENTERROLTHOMAS"
+            "type": "vault",
+            "label": "helm-policy/test/HELM_POLICY_TEST_KEY_TRENTERROLTHOMAS",
+            "field": "password"
           }
         },
         "trentfromrid": {
           "headerValue": {
-            "type": "env",
-            "name": "HELM_POLICY_TEST_KEY_TRENTFROMRID"
+            "type": "vault",
+            "label": "helm-policy/test/HELM_POLICY_TEST_KEY_TRENTFROMRID",
+            "field": "password"
           }
         },
         "ulostthegamers": {
           "headerValue": {
-            "type": "env",
-            "name": "HELM_POLICY_TEST_KEY_ULOSTTHEGAMERS"
+            "type": "vault",
+            "label": "helm-policy/test/HELM_POLICY_TEST_KEY_ULOSTTHEGAMERS",
+            "field": "password"
           }
         },
         "gorgaroth23": {
           "headerValue": {
-            "type": "env",
-            "name": "HELM_POLICY_TEST_KEY_GORGAROTH23"
+            "type": "vault",
+            "label": "helm-policy/test/HELM_POLICY_TEST_KEY_GORGAROTH23",
+            "field": "password"
           }
         }
       }
