@@ -58,6 +58,15 @@ describe("REQ-D024 claude connector list on the Customize > Connectors page", ()
     expect(new RegExp(sel.add.openAddButton, "i").test("+ Add")).toBe(true);
     expect(sel.add.otherOptionsText && sel.add.signInMethodControl && sel.add.openAddMenuItem).toBeTruthy();
   });
+
+  it("TC-D024-10 the add dialog's web address box is found by its new label or placeholder, and by the old wording", () => {
+    const url = new RegExp(sel.add.urlPlaceholder, "i");
+    expect(url.test("Server URL")).toBe(true);
+    expect(url.test("https://mcp.example.com/mcp")).toBe(true);
+    expect(url.test("MCP server URL")).toBe(true);
+    expect(url.test("Name")).toBe(false);
+    expect(url.test("Search")).toBe(false);
+  });
 });
 
 describe("REQ-D024 claude adapter tries each list page", () => {

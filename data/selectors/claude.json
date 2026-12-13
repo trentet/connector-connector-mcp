@@ -22,7 +22,8 @@
   "add": {
     "dialogHeading": "add custom connector",
     "namePlaceholder": "^name$",
-    "urlPlaceholder": "mcp server url",
+    "urlPlaceholder": "^(mcp )?server url$|mcp\\.example\\.com",
+    "_urlPlaceholderNote": "Seen 13 Dec 2026 (screenshot of a failed add, read by OCR): the box is labelled \"Server URL\" with the placeholder https://mcp.example.com/mcp; it was \"MCP server URL\" before.",
     "continueButton": "^continue$",
     "serverWarningContinue": "continue anyway",
     "noSignInRadio": "no sign-in",
