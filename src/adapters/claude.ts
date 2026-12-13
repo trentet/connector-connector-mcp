@@ -16,16 +16,37 @@ export const sameName = (text: string, name: string) => squash(text).includes(sq
 
 export interface Row { name: string; custom: boolean; connected: boolean; /** Raw status text when it is neither "Connected" nor "Connect" (e.g. a re-authorise state), so the row is still found and can be removed. */ status?: string }
 
-/** Parse the connector table text ("Name Web [Custom] Connected|Connect"). */
+const ICONS = /[\uE000-\uF8FF\u200B-\u200D\u2060\uFEFF]/g;
+const STATUS_LINE = rx(sel.listStatusLine ?? "^(connected|connect)$");
+const LABEL_LINE = /^(web|custom|remote|local|desktop)$/i;
+const CONNECTED = rx(sel.listConnectedStatus ?? "^connected$");
+
+/** True for the table's own header row ("Connector Type Status"). Exported for tests. */
+export const isHeaderRow = (text: string) => /^connector type status$/i.test(text.replace(ICONS, " ").trim().replace(/\s+/g, " "));
+
+/** Parse one connector row. Two layouts are read: the table text ("Name Web [Custom] Connected|Connect") and a row whose
+ * lines are the name, then labels and a status line (the Customize > Connectors page). A row with no status line and no
+ * Custom label is not a connector row (a tab, a heading or a link), so it is never counted. */
 export function parseRow(text: string): Row | undefined {
   // claude.ai renders icons from a private-use font (U+E000-F8FF) inside the row text; they are not whitespace.
-  const t = text.replace(/[\uE000-\uF8FF\u200B-\u200D\u2060\uFEFF]/g, " ").trim().replace(/\s+/g, " ");
-  if (!t || /^connector type status$/i.test(t)) return undefined;
+  const t = text.replace(ICONS, " ").trim().replace(/\s+/g, " ");
+  if (!t || isHeaderRow(t)) return undefined;
   const m = /^(.*?)\s+Web\b(\s+Custom)?\s*(.*)$/i.exec(t);
-  if (!m) return undefined;
-  const status = (m[3] ?? "").trim();
-  const row: Row = { name: m[1].trim(), custom: !!m[2], connected: /^connected$/i.test(status) };
-  if (status && !/^(connected|connect)$/i.test(status)) row.status = status;
+  if (m) {
+    const status = (m[3] ?? "").trim();
+    const row: Row = { name: m[1].trim(), custom: !!m[2], connected: /^connected$/i.test(status) };
+    if (status && !/^(connected|connect)$/i.test(status)) row.status = status;
+    return row;
+  }
+  const lines = text.replace(ICONS, " ").split(/\n+/).map((l) => l.trim().replace(/\s+/g, " ")).filter(Boolean);
+  if (lines.length < 2) return undefined;
+  const rest = lines.slice(1);
+  const statusLine = rest.find((l) => STATUS_LINE.test(l));
+  const custom = rest.some((l) => /^custom$/i.test(l));
+  if (!statusLine && !custom) return undefined;
+  if (rest.some((l) => l !== statusLine && !LABEL_LINE.test(l))) return undefined;
+  const row: Row = { name: lines[0], custom, connected: CONNECTED.test(statusLine ?? "") };
+  if (statusLine && !CONNECTED.test(statusLine) && !/^connect$/i.test(statusLine)) row.status = statusLine;
   return row;
 }
 
@@ -37,22 +58,145 @@ async function assertSignedIn(page: Page): Promise<void> {
   }
 }
 
-/** The table fills in progressively; wait until the row count is stable, and refuse to report a partial list. */
-async function readRows(ctx: AdapterContext): Promise<Row[]> {
-  const s = await ctx.session();
-  await s.page.goto(sel.listUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
-  await s.page.waitForSelector(sel.listRow, { timeout: 20000 }).catch(() => {});
-  await assertSignedIn(s.page);
+/** How long readRows waits for the connector table to settle. A header-only table (a new account with no connectors yet)
+ * must stay header-only for longer than a filled table must stay the same size, so a table still filling is not read as empty. */
+export const LIST_SETTLE = { tries: 40, stableChecks: 3, headerOnlyStableChecks: 8, intervalMs: 800 };
+
+/** Wait until the connector table's row count is stable, and refuse to report a partial list. One row that parses as the
+ * header ("Connector Type Status") is a real, empty list once it has held for LIST_SETTLE.headerOnlyStableChecks reads.
+ * No table at all is never read as empty: the error quotes what the page shows instead. Exported for tests. */
+export async function settleRows(read: () => Promise<string[]>, pageText: () => Promise<string>, pause: (ms: number) => Promise<unknown> = sleep): Promise<string[]> {
   let texts: string[] = [];
   let stable = 0, last = -1;
-  for (let i = 0; i < 40 && stable < 3; i++) {
-    texts = await s.page.$$eval(sel.listRow, (rs) => rs.map((r) => (r as HTMLElement).innerText));
-    stable = texts.length === last && texts.length > 1 ? stable + 1 : 0;
+  for (let i = 0; i < LIST_SETTLE.tries; i++) {
+    texts = await read();
+    stable = texts.length === last && texts.length >= 1 ? stable + 1 : 0;
     last = texts.length;
-    await sleep(800);
+    const headerOnly = texts.length === 1 && isHeaderRow(texts[0]);
+    if (stable >= (headerOnly ? LIST_SETTLE.headerOnlyStableChecks : LIST_SETTLE.stableChecks)) return texts;
+    await pause(LIST_SETTLE.intervalMs);
   }
-  if (stable < 3) throw new Error(`connector list did not finish loading (${texts.length} rows seen); refusing to report a partial list`);
-  return texts.map(parseRow).filter((r): r is Row => !!r);
+  if (texts.length === 0) {
+    const shown = (await pageText().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 300);
+    throw new Error(`connector list did not load: the page shows no connector table; refusing to read that as an empty list (page text: "${shown}")`);
+  }
+  throw new Error(`connector list did not finish loading (${texts.length} rows seen); refusing to report a partial list`);
+}
+
+const LIST_URLS: string[] = sel.listUrls ?? [sel.listUrl];
+const LIST_ROWS: string[] = sel.listRows ?? [sel.listRow];
+/** The card layout (data/selectors/claude.json listItems): one card per connector, found by its "View <name>" button. */
+const ITEMS = sel.listItems as { scope: string; button: string; label: string; connectButton: string; sectionHeadings: string } | undefined;
+const ITEM_SEL = ITEMS ? `${ITEMS.scope} ${ITEMS.button}` : "";
+
+
+/** From the texts each row selector reads (in selector order), pick the list to settle on: the first selector with a row
+ * that parses as a connector, else the first that shows only the table header (an empty list), else none. Exported for tests. */
+export function pickRows(found: { sel: string; texts: string[] }[]): { sel: string; texts: string[] } | undefined {
+  return found.find((f) => f.texts.some((t) => parseRow(t))) ?? found.find((f) => f.texts.length === 1 && isHeaderRow(f.texts[0]));
+}
+
+/** After the list settled: refuse rows of which none is a connector or the header, so a page layout cc does not know is
+ * never reported as an empty list. Exported for tests. */
+export function rowsOrRefuse(texts: string[], describe: string): Row[] {
+  const rows = texts.map(parseRow).filter((r): r is Row => !!r);
+  if (!rows.length && !(texts.length === 1 && isHeaderRow(texts[0]))) {
+    throw new Error(`connector list did not load: ${texts.length} rows read, none is a connector; refusing to read that as an empty list (page structure: ${describe})`);
+  }
+  return rows;
+}
+
+/** One-line, redacted outline of the list page, scoped to main: headings, tabs, links, buttons and row-like text.
+ * Put in a failure so a normal run shows what a selector fix needs. */
+async function outline(page: Page, redact: (s: string) => string): Promise<string> {
+  const data = await page.evaluate((item: string) => {
+    const root: ParentNode = document.querySelector("main") ?? document.body;
+    const clean = (x: string | null | undefined, n = 80) => (x ?? "").replace(/[\uE000-\uF8FF\u200B-\u200D\u2060\uFEFF]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+    const all = (q: string) => [...root.querySelectorAll(q)];
+    const vis = (e: Element) => { const h = e as HTMLElement; return !!(h.offsetWidth || h.offsetHeight); };
+    const idless = (p: string) => p.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi, "<id>");
+    return {
+      path: idless(location.pathname),
+      main: !!document.querySelector("main"),
+      headings: all("h1,h2,h3,[role=heading]").filter(vis).map((e) => clean((e as HTMLElement).innerText)).filter(Boolean).slice(0, 10),
+      tabs: all("[role=tab]").filter(vis).map((e) => clean((e as HTMLElement).innerText, 40)).slice(0, 10),
+      links: all("a[href]").filter(vis).map((e) => clean((e as HTMLElement).innerText, 50) + " -> " + idless(new URL((e as HTMLAnchorElement).href, location.href).pathname)).slice(0, 25),
+      buttons: all("button,[role=button]").filter(vis).map((e) => clean(e.getAttribute("aria-label") || (e as HTMLElement).innerText, 40)).filter(Boolean).slice(0, 60),
+      rows: all("tr,[role=row],li,[role=listitem]").filter(vis).map((e) => clean((e as HTMLElement).innerText.replace(/\n+/g, " | "), 120)).filter(Boolean).slice(0, 20),
+      cards: item ? all(item).map((b) => { let c: Element = b; while (c.parentElement && c.parentElement !== root && c.parentElement.querySelectorAll(item).length === 1) c = c.parentElement; return clean((c as HTMLElement).innerText.replace(/\n+/g, " | "), 150); }).slice(0, 15) : [],
+    };
+  }, ITEMS?.button ?? "").catch((e) => ({ outlineError: String(e).slice(0, 200) }));
+  return redact(JSON.stringify(data)).slice(0, 3000);
+}
+
+/** Read the cards as row text "<name>\n<status>": the name from the View button's label; the status from a status line
+ * in the card, else "Connect" when the card has a Connect button, else the heading of the section the card sits under.
+ * A card is the largest box around its View button that holds no other View button. */
+async function readItems(page: Page): Promise<string[]> {
+  if (!ITEMS) return [];
+  const got = await page.evaluate((c) => {
+    const root = document.querySelector(c.scope);
+    if (!root) return [] as string[];
+    const clean = (x: string) => x.replace(/[\uE000-\uF8FF\u200B-\u200D\u2060\uFEFF]/g, " ").replace(/\s+/g, " ").trim();
+    const heads = [...root.querySelectorAll(c.sectionHeadings)];
+    const out: string[] = [];
+    for (const b of [...root.querySelectorAll(c.button)]) {
+      const m = new RegExp(c.label, "i").exec(b.getAttribute("aria-label") ?? "");
+      if (!m) continue;
+      let card: Element = b;
+      while (card.parentElement && card.parentElement !== root && card.parentElement.querySelectorAll(c.button).length === 1) card = card.parentElement;
+      const lines = ((card as HTMLElement).innerText ?? "").split(/\n+/).map(clean).filter(Boolean);
+      const statusLine = lines.find((l) => new RegExp(c.status, "i").test(l));
+      const hasConnect = [...card.querySelectorAll("button,[role=button]")].some((x) => new RegExp(c.connectButton, "i").test(clean((x as HTMLElement).innerText || x.getAttribute("aria-label") || "")));
+      const section = heads.filter((h) => h.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
+      const status = statusLine ?? (hasConnect ? "Connect" : clean((section as HTMLElement | undefined)?.innerText ?? ""));
+      out.push(`${clean(m[1])}\n${status || "unknown"}`);
+    }
+    return out;
+  }, { ...ITEMS, status: sel.listStatusLine as string });
+  return Array.isArray(got) ? got : [];
+}
+
+/** Row text for one row selector, the card layout included. */
+async function readSel(page: Page, q: string): Promise<string[]> {
+  if (q === ITEM_SEL) return readItems(page).catch(() => [] as string[]);
+  return page.$$eval(q, (rs) => rs.map((r) => (r as HTMLElement).innerText)).catch(() => [] as string[]);
+}
+const ROW_SELS = ITEM_SEL ? [...LIST_ROWS, ITEM_SEL] : LIST_ROWS;
+
+/** Open the connector list and read its rows. Each list page in LIST_URLS is tried in order; on each, the row selectors
+ * in LIST_ROWS and then the card layout are read together and settled by settleRows. Returns the rows and the selector they came from. */
+async function openList(ctx: AdapterContext): Promise<{ rows: Row[]; rowSel: string }> {
+  const s = await ctx.session();
+  const failures: string[] = [];
+  for (const url of LIST_URLS) {
+    await s.page.goto(url, { waitUntil: "domcontentloaded", timeout: 45000 });
+    await s.page.waitForSelector(ROW_SELS.join(","), { timeout: 20000 }).catch(() => {});
+    await assertSignedIn(s.page);
+    let rowSel = ROW_SELS[0];
+    try {
+      const texts = await settleRows(
+        async () => {
+          const found: { sel: string; texts: string[] }[] = [];
+          for (const q of ROW_SELS) found.push({ sel: q, texts: await readSel(s.page, q) });
+          const picked = pickRows(found);
+          if (picked) rowSel = picked.sel;
+          return picked?.texts ?? [];
+        },
+        () => s.page.evaluate(() => document.body.innerText),
+      );
+      return { rows: rowsOrRefuse(texts, await outline(s.page, ctx.redact)), rowSel };
+    } catch (e) {
+      const msg = (e as Error).message;
+      if (!/connector list did not load/.test(msg)) throw e;
+      failures.push(`${url}: ${msg}${/page structure:/.test(msg) ? "" : ` (page structure: ${await outline(s.page, ctx.redact)})`}`);
+    }
+  }
+  return guarded(s, "claude-list", ctx.redact, async () => { throw new Error(`connector list did not load on any list page; ${failures.join(" ; ")}`); });
+}
+
+async function readRows(ctx: AdapterContext): Promise<Row[]> {
+  return (await openList(ctx)).rows;
 }
 
 async function doAdd(ctx: AdapterContext, c: ResolvedConnector): Promise<void> {
@@ -66,13 +210,23 @@ async function doAdd(ctx: AdapterContext, c: ResolvedConnector): Promise<void> {
     return r;
   };
 
+  const dialogHeading = () => page.getByRole("heading", { name: rx(a.dialogHeading) }).or(page.getByText(rx(a.dialogHeading))).first();
   await g("open-dialog", async () => {
     await page.goto(sel.addUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
     await assertSignedIn(page);
-    await page.getByRole("heading", { name: rx(a.dialogHeading) }).or(page.getByText(rx(a.dialogHeading))).first().waitFor({ timeout: 15000 });
+    try { await dialogHeading().waitFor({ timeout: 15000 }); } catch {
+      // The Customize > Connectors page opens the dialog from "+ Add", then "Add custom connector".
+      await page.goto(LIST_URLS[LIST_URLS.length - 1], { waitUntil: "domcontentloaded", timeout: 45000 });
+      await domClick(page.getByRole("button", { name: rx(a.openAddButton) }).first());
+      await sleep(800);
+      await domClick(page.getByRole("menuitem", { name: rx(a.openAddMenuItem) }).or(page.getByRole("button", { name: rx(a.openAddMenuItem) })).or(page.getByText(rx(a.openAddMenuItem))).first());
+      await dialogHeading().waitFor({ timeout: 15000 });
+    }
   });
-  await g("fill-name", () => domFill(page.getByPlaceholder(rx(a.namePlaceholder)), c.name));
-  await g("fill-url", () => domFill(page.getByPlaceholder(rx(a.urlPlaceholder)), c.url));
+  const nameField = () => page.getByPlaceholder(rx(a.namePlaceholder)).or(page.getByRole("textbox", { name: rx(a.namePlaceholder) })).first();
+  await g("fill-url", () => domFill(page.getByPlaceholder(rx(a.urlPlaceholder)).or(page.getByRole("textbox", { name: rx(a.urlPlaceholder) })).first(), c.url));
+  // The name box comes before Continue on the old dialog and after it on the new one; it is filled wherever it shows.
+  await g("fill-name", async () => { if (await nameField().count()) await domFill(nameField(), c.name); });
   await g("continue", async () => {
     await domClick(page.getByRole("button", { name: rx(a.continueButton) }).first());
     await sleep(2500);
@@ -80,17 +234,26 @@ async function doAdd(ctx: AdapterContext, c: ResolvedConnector): Promise<void> {
   await g("check-duplicate-url", async () => {
     // claude.ai refuses a second connector with the same URL ("already exists in your organization").
     const body = (await page.evaluate(() => document.body.innerText)).toLowerCase();
-    if (body.includes(a.duplicateUrlText)) throw new DuplicateUrlError(`claude.ai says a connector with this URL already exists in your organization; "${c.name}" was not added. Use the existing connector or give this one a distinct URL.`);
+    if ([a.duplicateUrlText, ...(a.duplicateUrlTexts ?? [])].some((text: string) => body.includes(text.toLowerCase()))) throw new DuplicateUrlError(`claude.ai says a connector with this URL already exists in your organization; "${c.name}" was not added. Use the existing connector or give this one a distinct URL.`);
   });
   await g("dismiss-server-warning", async () => {
     // A failed live check overlays the dialog with "Continue anyway"; it would cover the header controls.
     const w = page.getByText(rx(a.serverWarningContinue)).first();
     if (await w.count()) { await domClick(w); await sleep(1000); }
   });
+  await g("check-name", async () => {
+    if (await nameField().count() && (await nameField().inputValue().catch(() => c.name)) !== c.name) await domFill(nameField(), c.name);
+  });
   if (c.def.auth.mode !== "oauth") {
     await g("select-no-sign-in", async () => {
       // Default is "Sign in now" (OAuth); a header/URL-token server must use "No sign-in" or nothing gets created.
-      await domClick(page.getByRole("radio", { name: rx(a.noSignInRadio) }).or(page.getByText(rx("^" + a.noSignInRadio + "$"))).first());
+      const choice = () => page.getByRole("radio", { name: rx(a.noSignInRadio) }).or(page.getByRole("option", { name: rx(a.noSignInRadio) })).or(page.getByText(rx("^" + a.noSignInRadio + "$"))).first();
+      if (!(await choice().count())) {
+        // The new dialog keeps the choice in a "Sign-in method" list; open it first.
+        await domClick(page.getByRole("combobox", { name: rx(a.signInMethodControl) }).or(page.getByRole("button", { name: rx(a.signInMethodControl) })).or(page.getByLabel(rx(a.signInMethodControl))).first());
+        await sleep(600);
+      }
+      await domClick(choice());
       await sleep(600);
     });
   }
@@ -98,7 +261,13 @@ async function doAdd(ctx: AdapterContext, c: ResolvedConnector): Promise<void> {
     const headerName = c.def.auth.headerName;
     const headerValue = c.headerValue;
     await g("add-header", async () => {
-      await domClick(page.getByText(rx(a.addHeaderText)).first());
+      const addHeader = () => page.getByRole("button", { name: rx(a.addHeaderText) }).or(page.getByText(rx(a.addHeaderText))).first();
+      if (!(await addHeader().count())) {
+        // The new dialog keeps extra headers under "Other options".
+        await domClick(page.getByRole("button", { name: rx(a.otherOptionsText) }).or(page.getByText(rx(a.otherOptionsText))).first());
+        await sleep(600);
+      }
+      await domClick(addHeader());
       await sleep(800);
       const nameField = page.getByRole("combobox", { name: rx(a.headerNameCombobox) }).or(page.getByRole("textbox", { name: rx(a.headerNameCombobox) })).or(page.getByPlaceholder(rx("^" + a.headerNameCombobox + "$"))).first();
       await domClick(nameField);
@@ -112,21 +281,22 @@ async function doAdd(ctx: AdapterContext, c: ResolvedConnector): Promise<void> {
     });
   }
   await g("final-submit", async () => {
-    await domClick(page.getByRole("button", { name: rx(a.finalSubmit) }).last());
+    // The dialog's own last button: the page header behind it also has an "Add" button (13 Dec 2026).
+    const inDialog = page.getByRole("dialog").last().getByRole("button", { name: rx(a.finalSubmit) });
+    await domClick((await inDialog.count()) ? inDialog.last() : page.getByRole("button", { name: rx(a.finalSubmit) }).last());
     await sleep(3000);
   });
 }
 
 async function connectIfNeeded(ctx: AdapterContext, name: string): Promise<Row | undefined> {
   const s = await ctx.session();
-  await s.page.goto(sel.listUrl, { waitUntil: "domcontentloaded" });
-  await s.page.waitForSelector(sel.listRow, { timeout: 20000 }).catch(() => {});
+  const { rowSel } = await openList(ctx);
   // Same substring-match hazard as remove() (fixed above): hasText on a plain string matches
   // "name" as a prefix too, so this must resolve the exact row by parsed name, not loose hasText.
-  const rowTexts = await s.page.$$eval(sel.listRow, (rs) => rs.map((r) => (r as HTMLElement).innerText));
+  const rowTexts = await readSel(s.page, rowSel);
   const rowIndex = rowTexts.findIndex((t) => parseRow(t)?.name === name);
   if (rowIndex >= 0) {
-    const row = s.page.locator(sel.listRow).nth(rowIndex);
+    const row = s.page.locator(rowSel).nth(rowIndex);
     const btn = row.getByRole("button", { name: rx(sel.add.rowConnectButton) });
     if (await btn.count()) { await domClick(btn.first()); await sleep(5000); }
   }
@@ -170,8 +340,8 @@ export function claudeAdapter(): PlatformAdapter {
         return res;
       };
       await g("open-detail", async () => {
-        await page.goto(sel.listUrl, { waitUntil: "domcontentloaded" });
-        await page.waitForSelector(sel.listRow, { timeout: 20000 });
+        const { rowSel } = await openList(ctx);
+        const listHref = page.url();
         // hasText on a plain string is a SUBSTRING match - unsafe whenever one connector's name is a
         // prefix of another's (e.g. a production connector's name vs. its own "... TEST" tier
         // variant): it would pick whichever row DOM order puts first, regardless of which one was
@@ -179,12 +349,14 @@ export function claudeAdapter(): PlatformAdapter {
         // exact collision deleted a TEST-tier connector while trying to repair its production
         // counterpart. Use the same exact-name match parseRow()/find() already use elsewhere in this
         // file instead.
-        const rowTexts = await page.$$eval(sel.listRow, (rs) => rs.map((r) => (r as HTMLElement).innerText));
+        const rowTexts = await readSel(page, rowSel);
         const rowIndex = rowTexts.findIndex((t) => parseRow(t)?.name === c.name);
         if (rowIndex < 0) throw new Error(`row for "${c.name}" not found (listed ${rowTexts.length} rows)`);
-        const tr = page.locator(sel.listRow).nth(rowIndex);
+        const tr = page.locator(rowSel).nth(rowIndex);
         await tr.click();
-        await page.waitForURL(/\/yours\/id\//, { timeout: 15000 });
+        // The connector's own page has its own address (/yours/id/<id> on the old table page). A click that stays on the
+        // list page is refused here, so Remove is never pressed on the list itself.
+        await page.waitForURL((u) => u.href !== listHref, { timeout: 15000 });
         await sleep(1500);
         // guard against clicking the wrong connector's detail page
         const heading = (await page.locator("main").innerText()).replace(/[\uE000-\uF8FF]/g, " ");

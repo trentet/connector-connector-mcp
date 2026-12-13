@@ -30,7 +30,7 @@ function synthesize(pattern: string, fake: string): string {
  */
 export function registryFixture(reg: Registry): { deps: ResolveDeps; secrets: string[] } {
   const srcs = sourcesOf(reg.connectors);
-  const env: Record<string, string> = { LOCALAPPDATA: "C:/Users/FixtureUser/AppData/Local" };
+  const env: Record<string, string> = { LOCALAPPDATA: "C:/Users/FixtureUser/AppData/Local", HELM_GDRIVE: "G:/My Drive" };
   const files: Record<string, string> = {};
   const at = (p: string) => expandPath(p, env);
   const secrets: string[] = [];

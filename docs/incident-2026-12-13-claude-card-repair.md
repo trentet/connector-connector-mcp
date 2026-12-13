@@ -1,0 +1,7 @@
+# Incident repair: Claude connector cards, 13 December 2026
+
+At 07:40 UTC the production adapter falsely reported Patchright MCP and HELM Desktop Control absent. Its add attempt subsequently timed out. Live account-verified inspection showed both cards in the Active section, and the Patchright add dialog returned "You already have a connector with this URL. Use that one instead."
+
+The active cards are under a section with H2 Active and an H3 Connectors subsection. The old status selector also matched H3, so it discarded the active cards. The first attempted selector (section > h2) failed because the headings are nested. The corrected section h2 selector yielded all 43 card records on four settled reads. Patchright MCP and HELM Desktop Control were active, Figma was Not active and arr-mcp-connector TEST was Needs attention. This test used an isolated selector file and the currently deployed adapter, without adding, removing or modifying any registration.
+
+Changes: keep the parent status heading, recognize Not active and Needs attention without treating them as connected, and recognize the new duplicate URL wording alongside the old wording. Existing REQ-D024 test suite expanded; 26 focused tests passed across three files, TypeScript no-emit check passed. Production remains unchanged at d101b1c; integration and deployment through the authorized pipeline remain outstanding. The card check is registration/activation evidence, not a successful end-to-end MCP invocation.

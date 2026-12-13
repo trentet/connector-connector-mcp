@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { Redactor } from "./redact.js";
 import type { Source } from "./types.js";
 import { getCredential } from "./vaultClient.js";
+import { DRIVE_ROOT_CANDIDATES, findDriveRoot } from "./driveRoot.js";
 
 export interface ResolveDeps {
   env: NodeJS.ProcessEnv;
@@ -17,12 +18,14 @@ export const defaultDeps: ResolveDeps = {
 /**
  * helm-host-kit SPEC-standard-install SI-02: a hub's secrets sit under its own host's %LOCALAPPDATA%, so a token
  * reference names %VAR%, expanded here against THIS machine. An unset variable is refused by name; a literal %VAR% path
- * is never read.
+ * is never read. %HELM_GDRIVE% falls back to findDriveRoot() (REQ-D025).
  */
-export function expandPath(p: string, env: NodeJS.ProcessEnv): string {
+export function expandPath(p: string, env: NodeJS.ProcessEnv, exists?: (p: string) => boolean): string {
   return p.replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (_m, n: string) => {
-    const v = env[n];
-    if (!v) throw new Error(`file path needs %${n}%, which is not set on this machine`);
+    const v = env[n] || (n === "HELM_GDRIVE" ? findDriveRoot(exists) : undefined);
+    if (!v) throw new Error(n === "HELM_GDRIVE"
+      ? `file path needs %HELM_GDRIVE%: it is not set, and no Google Drive folder was found at ${DRIVE_ROOT_CANDIDATES.map((r) => `${r}/HELM`).join(" or ")}`
+      : `file path needs %${n}%, which is not set on this machine`);
     return v.replace(/\\/g, "/");
   });
 }

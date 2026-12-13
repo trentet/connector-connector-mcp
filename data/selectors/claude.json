@@ -2,25 +2,43 @@
   "_note": "Flow + selector map for the claude adapter. Data, not code: fix UI drift here. Regex strings are case-insensitive.",
   "addUrl": "https://claude.ai/customize/connectors?modal=add-custom-connector",
   "listUrl": "https://claude.ai/customize/connectors/yours",
+  "listUrls": [
+    "https://claude.ai/plugins/yours",
+    "https://claude.ai/customize/connectors/yours"
+  ],
+  "_listUrlsNote": "Tried in order. Seen 13 Dec 2026: /customize/connectors/yours now opens /plugins/yours (\"Your plugins\", section \"Active\"), where each connector is a card with buttons \"View <name>\" and \"More actions for <name>\" and no table. The marketplace page /plugins is never read as a list (it shows plugins that are not added).",
   "signedOutMarkers": [
     "continue with google",
     "log in",
     "sign in"
   ],
   "listRow": "tr",
+  "listRows": [
+    "tr",
+    "main [role=row]"
+  ],
+  "_listRowsNote": "Tried in order on each list page; the first whose rows parse as connectors is used. Rows that never parse are refused, never read as an empty list.",
+  "listStatusLine": "^(connected|connect|active|disconnected|not connected|inactive|not active|needs attention|disabled|reconnect|needs .+|error.*|failed.*)$",
   "add": {
     "dialogHeading": "add custom connector",
     "namePlaceholder": "^name$",
-    "urlPlaceholder": "mcp server url",
+    "urlPlaceholder": "^(mcp )?server url$|mcp\\.example\\.com",
+    "_urlPlaceholderNote": "Seen 13 Dec 2026 (screenshot of a failed add, read by OCR): the box is labelled \"Server URL\" with the placeholder https://mcp.example.com/mcp; it was \"MCP server URL\" before.",
     "continueButton": "^continue$",
     "serverWarningContinue": "continue anyway",
     "noSignInRadio": "no sign-in",
-    "addHeaderText": "add header",
+    "addHeaderText": "^(\\+\\s*)?(add header|add extra header)$",
     "headerNameCombobox": "header name",
     "headerValueTextbox": "^(value|header value)$",
-    "finalSubmit": "^(add|save)$",
+    "finalSubmit": "^(add|save|add anyway)$",
+    "_finalSubmitNote": "Seen 13 Dec 2026 (screenshot of a failed add, read by OCR): with No sign-in on a server that answers without its header, the dialog warns \"This server asked for credentials\" and its last button reads \"Add anyway\"; the page header behind it still has a plain Add button.",
     "rowConnectButton": "^connect$",
-    "duplicateUrlText": "already exists in your organization"
+    "duplicateUrlText": "already exists in your organization",
+    "duplicateUrlTexts": ["you already have a connector with this url"],
+    "otherOptionsText": "^other options$",
+    "signInMethodControl": "sign-in method",
+    "openAddButton": "^(\\+\\s*)?add$",
+    "openAddMenuItem": "add custom connector"
   },
   "remove": {
     "moreButton": "more|options|menu|actions",
@@ -48,5 +66,14 @@
     "accountEmailField": "email_address",
     "timeoutMs": 200000,
     "settleMs": 2500
-  }
+  },
+  "listItems": {
+    "_note": "Card layout of /plugins/yours: one card per connector, found by its View button. The card's status is a status line in the card, else Connect when the card has a Connect button, else the heading of the section it sits under (Active).",
+    "scope": "main",
+    "button": "button[aria-label^='View ']",
+    "label": "^View (.+)$",
+    "connectButton": "^connect$",
+    "sectionHeadings": "section h2"
+  },
+  "listConnectedStatus": "^(connected|active)$"
 }

@@ -50,7 +50,7 @@ describe("runner list/probe", () => {
     const reg = loadRegistry("registry/connectors.json");
     const env = { HELM_X: "x" };
     void env;
-    const res = await run(reg, { account: "trenterrolthomas", op: "verify", connectors: ["helm-drive"], platforms: ["claude"] }, { readIdentity: signedInAsMain, adapters: { claude: adapter }, deps: { env: {}, readFile: () => "https://mcp.trentt.me/mcp?token=abcd1234", vault: async () => undefined } });
+    const res = await run(reg, { account: "trenterrolthomas", op: "verify", connectors: ["helm-drive"], platforms: ["claude"] }, { readIdentity: signedInAsMain, adapters: { claude: adapter }, deps: { env: { HELM_GDRIVE: "G:/My Drive" }, readFile: () => "https://mcp.trentt.me/mcp?token=abcd1234", vault: async () => undefined } });
     expect(res.ok).toBe(true);
     expect(seen).toBe("HELM Drive Connector");
   });

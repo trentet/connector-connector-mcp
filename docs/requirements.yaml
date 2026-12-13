@@ -1326,3 +1326,108 @@ requirements:
   files: [src/core/accounts.ts, src/core/runner.ts, src/server/app.ts, src/cli.ts, docs/SPEC.md, test/accounts-outside-code.test.ts]
   tools: [cc_signin, cc_run]
   decision: {quote: "require a code change just to add another account", at: '2026-12-09 23:23 UTC', source: "the owner's message in the masters channel; the design is NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U025}
+- id: REQ-U026
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-12-13'
+  source: 'owner answer in the gorgaroth23 connectors thread, 2026-12-13 05:22:20 UTC (message cmsg_01XupCEpQPGJgc69otbHrLVL1KUbVTK1bCXhWY6EaatpWy), to the question: Can I fix how Connector Connector reads the new claude.ai Plugins page and reinstall it?'
+  quotes:
+  - "Fix and reinstall (75%)"
+  implemented_by: [REQ-D024]
+- id: REQ-D024
+  kind: derived
+  status: decided
+  title: The claude adapter reads the connector list on claude.ai's Customize > Connectors page and never reads an unknown layout as empty
+  text: >-
+    On 13 Dec 2026 a list run for two accounts found no connector table at https://claude.ai/customize/connectors/yours
+    (the page showed the sidebar with "Plugins"), and Anthropic's public help (support.claude.com article 11175166,
+    read 13 Dec 2026) says custom connectors are now added from Customize > Connectors, "+ Add", "Add custom connector",
+    with a "Sign-in method" choice and extra headers under "Other options". The owner answered "Fix and reinstall (75%)"
+    to the question whether to fix how Connector Connector reads that page. A list run with the first version of this
+    fix (13 Dec 2026 05:48 UTC) showed that /customize/connectors/yours now opens /plugins/yours ("Your plugins",
+    section "Active"), where each connector is a card with the buttons "View <name>" and "More actions for <name>".
+    Now (1) data/selectors/claude.json lists the list pages to try in order (listUrls: /plugins/yours, then the old
+    /customize/connectors/yours; never the marketplace page /plugins, which shows plugins that are not added), the row
+    selectors to try on each (listRows: tr, main [role=row]) and the card layout (listItems: a card per "View <name>"
+    button; its status is a status line in the card, else Connect when it has a Connect button, else the heading of its
+    section); (2) a row is read in the old table form ("Name Web [Custom] Status") or as lines: the name, then only
+    labels (Web, Custom, Remote, Local, Desktop) and a status line (listStatusLine); Connected or Active
+    (listConnectedStatus) counts as connected; a row with no status and no Custom label, or with any other line, is not
+    a connector; (3) the first row selector whose rows parse is used, then the cards, else a table that shows only its
+    header (an empty list); (4) rows that settle but of which none is a connector are refused, never read as an empty list, and
+    every failure carries a one-line, redacted outline of each page tried (headings, tabs, links, buttons, row text,
+    scoped to main) so a normal run shows what a further selector fix needs; (5) the add dialog is opened from the old
+    address, else from "+ Add" then "Add custom connector"; the URL is filled first and the name wherever its box shows,
+    before or after Continue; "No sign-in" is chosen directly or from the "Sign-in method" list; the header box is opened
+    from "Add header" or, under "Other options", from "Add extra header"; (6) Remove opens the connector's own page and
+    refuses a click that stays on the list page. The page facts are data in claude.json; the exact layout of the new
+    page was not seen by Claude, only described by the help page, so the new row and dialog forms are NOT FROM HIS
+    WORDS: FOR HIS REVIEW.
+  acceptance:
+  - {id: REQ-D024.AC1, text: "A row whose lines are the name, labels and a status is read as a connector, and a card on Your plugins is read by its View button; the old table rows read exactly as before."}
+  - {id: REQ-D024.AC2, text: "A tab, a heading, a link or a row with any other line is never read as a connector."}
+  - {id: REQ-D024.AC3, text: "The first row selector whose rows parse is used, else a header-only table; rows of which none is a connector are refused with the page outline."}
+  - {id: REQ-D024.AC4, text: "The list pages are tried in order, and a failure on every page names each page with its outline and saves one screenshot."}
+  - {id: REQ-D024.AC5, text: "claude.json names both list pages, the row selectors and the new add-dialog wording."}
+  - {id: REQ-D024.AC6, text: "The add dialog's web address box is found by its 13 Dec 2026 label Server URL or placeholder mcp.example.com, and still by the old MCP server URL wording."}
+  - {id: REQ-D024.AC7, text: "The add dialog's last button is pressed inside the open dialog when it reads Add anyway (13 Dec 2026, No sign-in on a server that asks for credentials), and still when it reads Add or Save; the page's own Add button behind the dialog is never pressed."}
+  test_cases:
+  - {id: TC-D024-01, ac: REQ-D024.AC1, kind: positive, test: "test/claude-plugins-page.test.ts > TC-D024-01 reads a row whose lines are the name, labels and a status"}
+  - {id: TC-D024-02, ac: REQ-D024.AC1, kind: edge, test: "test/claude-plugins-page.test.ts > TC-D024-02 still reads the old table rows exactly as before"}
+  - {id: TC-D024-03, ac: REQ-D024.AC2, kind: negative, test: "test/claude-plugins-page.test.ts > TC-D024-03 never reads a tab, a heading or a link as a connector"}
+  - {id: TC-D024-04, ac: REQ-D024.AC3, kind: positive, test: "test/claude-plugins-page.test.ts > TC-D024-04 picks the first row selector that shows connectors, then a header-only table, else none"}
+  - {id: TC-D024-05, ac: REQ-D024.AC3, kind: negative, test: "test/claude-plugins-page.test.ts > TC-D024-05 refuses settled rows of which none is a connector, and quotes the page outline"}
+  - {id: TC-D024-06, ac: REQ-D024.AC5, kind: positive, test: "test/claude-plugins-page.test.ts > TC-D024-06 the selector file names both list pages, the new row selectors and the new add-dialog wording"}
+  - {id: TC-D024-07, ac: REQ-D024.AC4, kind: positive, test: "test/claude-plugins-page.test.ts > TC-D024-07 reads the connector cards on the Your plugins page"}
+  - {id: TC-D024-09, ac: REQ-D024.AC4, kind: edge, test: "test/claude-plugins-page.test.ts > TC-D024-09 moves on to the next list page when the first shows no connectors, and reads its table"}
+  - {id: TC-D024-08, ac: REQ-D024.AC4, kind: negative, test: "test/claude-plugins-page.test.ts > TC-D024-08 fails with every page's outline and one screenshot when no list page shows connectors"}
+  - {id: TC-D024-11, ac: REQ-D024.AC7, kind: positive, test: "test/claude-plugins-page.test.ts > TC-D024-11 the add dialog's last button is found when it reads Add anyway, and still when it reads Add or Save"}
+  - {id: TC-D024-10, ac: REQ-D024.AC6, kind: positive, test: "test/claude-plugins-page.test.ts > TC-D024-10 the add dialog's web address box is found by its new label or placeholder, and by the old wording"}
+  - {id: TC-D024-12, ac: REQ-D024.AC1, kind: positive, test: "test/claude-card-fixture.test.ts > TC-D024-12 uses parent section status instead of the Connectors heading and keeps inactive cards"}
+  - {id: TC-D024-13, ac: REQ-D024.AC7, kind: positive, test: "test/claude-card-fixture.test.ts > TC-D024-13 sets the new name, authentication and header fields; submits inside dialog and reads back"}
+  - {id: TC-D024-14, ac: REQ-D024.AC5, kind: negative, test: "test/claude-card-fixture.test.ts > TC-D024-14 recognizes the actual duplicate URL wording before attempting credentials or submission"}
+  - {id: TC-D024-15, ac: REQ-D024.AC6, kind: positive, test: "test/claude-card-fixture.test.ts > TC-D024-15 uses the list fallback and supports the old dialog name field"}
+  - {id: TC-D024-16, ac: REQ-D024.AC4, kind: positive, test: "test/claude-card-fixture.test.ts > TC-D024-16 removes only the explicitly selected local fixture, and reads absence back"}
+  files: [src/adapters/claude.ts, data/selectors/claude.json, docs/SPEC.md, test/claude-plugins-page.test.ts, test/claude-empty-list.test.ts, test/claude-card-fixture.test.ts]
+  decision: {quote: "Fix and reinstall (75%)", at: '2026-12-13 05:22:20 UTC', source: "the owner's answer in the gorgaroth23 connectors thread (message cmsg_01XupCEpQPGJgc69otbHrLVL1KUbVTK1bCXhWY6EaatpWy) to: Can I fix how Connector Connector reads the new claude.ai Plugins page and reinstall it?; the new page forms are NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U026}
+- id: REQ-U027
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-12-12'
+  source: 'owner message in the main chat, 2026-12-12 22:20:25 UTC (message cmsg_01XupCEpQPGJgc69otbHrLVLHoaAxRJXCUtVtuVYmX3W9s)'
+  quotes:
+  - "you have every ability to carry that solution out to fix it and there’s no upstream or downstream risks or consequences beyond may be a few few minutes of downtime, then you’re literally not allowed to bring it up to me you literally have to fix it yourself"
+  implemented_by: [REQ-D025]
+- id: REQ-D025
+  kind: derived
+  status: decided
+  title: Registry file references find the HELM Drive and each hub's own token file on whichever host runs cc
+  text: >-
+    On 13 Dec 2026 a verify run for gorgaroth23 on claude (run_dc2ac914d9e69c29, cc on KNOTTYAI-PC) failed three
+    connectors on file references, not on claude.ai: helm-drive ("file not found: D:/GDrive/.../connector-info.txt"),
+    helm-shell ("key SHELL_MCP_SHELL_SECRET not found in any of 2 env file path(s)") and helm-thread-monitor ("key
+    THREAD_MONITOR_TOKEN not found"). KNOTTYAI-PC has no D: drive; Google Drive for desktop shows the same files there
+    under G:\My Drive (both files were found there, 13 Dec 2026 06:10 UTC), while D:\GDrive is the W540's mirrored
+    folder. The thread monitor server on KNOTTYAI-PC reads its token from secrets/connector.token (run-server.ps1,
+    --token-file), a bare 64-character token, not a connector.env with THREAD_MONITOR_TOKEN. Now (1) a registry path
+    names %HELM_GDRIVE% instead of a drive letter; it expands to HELM_GDRIVE from the environment when set, else to the
+    first of D:/GDrive and G:/My Drive that holds a HELM folder, checked at each read, and an unresolved %HELM_GDRIVE%
+    is refused with the places looked; (2) the same applies to account settings paths; (3) helm-thread-monitor reads
+    the server's own secrets/connector.token. This fixes the cause, not one host: the fix of 13 Dec 2026 is the owner's
+    rule REQ-U027 applied to a fault found while setting up gorgaroth23; the candidate list is NOT FROM HIS WORDS:
+    FOR HIS REVIEW.
+  acceptance:
+  - {id: REQ-D025.AC1, text: "%HELM_GDRIVE% expands to HELM_GDRIVE when set, else to the first of D:/GDrive and G:/My Drive that holds a HELM folder."}
+  - {id: REQ-D025.AC2, text: "An unresolved %HELM_GDRIVE% is refused by name with the places looked, and no literal %HELM_GDRIVE% path is read."}
+  - {id: REQ-D025.AC3, text: "No registry or account path names a drive letter for the HELM Drive."}
+  - {id: REQ-D025.AC4, text: "helm-thread-monitor reads secrets/connector.token under the host's own %LOCALAPPDATA% on every platform."}
+  test_cases:
+  - {id: TC-D025-01, ac: REQ-D025.AC1, kind: positive, test: "test/drive-root.test.ts > TC-D025-01 expands HELM_GDRIVE from the environment first"}
+  - {id: TC-D025-02, ac: REQ-D025.AC1, kind: positive, test: "test/drive-root.test.ts > TC-D025-02 finds G:/My Drive when D:/GDrive has no HELM folder"}
+  - {id: TC-D025-03, ac: REQ-D025.AC2, kind: negative, test: "test/drive-root.test.ts > TC-D025-03 refuses an unresolved HELM_GDRIVE and reads nothing"}
+  - {id: TC-D025-04, ac: REQ-D025.AC3, kind: negative, test: "test/drive-root.test.ts > TC-D025-04 no registry or account path names a drive letter for the HELM Drive"}
+  - {id: TC-D025-05, ac: REQ-D025.AC4, kind: positive, test: "test/drive-root.test.ts > TC-D025-05 the thread monitor reads its server's own token file"}
+  files: [src/core/driveRoot.ts, src/core/secrets.ts, src/core/transport.ts, registry/connectors.json, registry/selftest.json, registry/accounts.json, docs/SPEC.md, test/drive-root.test.ts, test/fixtures.ts]
+  decision: {quote: "you literally have to fix it yourself", at: '2026-12-12 22:20:25 UTC', source: "the owner's message in the main chat (message cmsg_01XupCEpQPGJgc69otbHrLVLHoaAxRJXCUtVtuVYmX3W9s); the candidate list is NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U027}

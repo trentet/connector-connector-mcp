@@ -11,7 +11,7 @@
       "description": "Private HELM Drive MCP endpoint",
       "url": {
         "type": "fileRegex",
-        "path": "D:/GDrive/HELM/DEV-PROJECTS/Connectors/HELM Drive MCP Connector/Repos/helm-drive-mcp/connector-info.txt",
+        "path": "%HELM_GDRIVE%/HELM/DEV-PROJECTS/Connectors/HELM Drive MCP Connector/Repos/helm-drive-mcp/connector-info.txt",
         "pattern": "https://mcp\\.trentt\\.me/mcp\\?token=[^\\s\"'<>]+"
       },
       "auth": {
@@ -59,8 +59,8 @@
           "shellSecret": {
             "type": "envFile",
             "paths": [
-              "D:/GDrive/HELM/DEV-PROJECTS/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env",
-              "D:/GDrive/HELM/DEV-PROJECTS/Connectors/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env"
+              "%HELM_GDRIVE%/HELM/DEV-PROJECTS/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env",
+              "%HELM_GDRIVE%/HELM/DEV-PROJECTS/Connectors/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env"
             ],
             "key": "SHELL_MCP_SHELL_SECRET"
           }
@@ -74,16 +74,16 @@
             "shellSecret": {
               "type": "envFile",
               "paths": [
-                "D:/GDrive/HELM/DEV-PROJECTS/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env",
-                "D:/GDrive/HELM/DEV-PROJECTS/Connectors/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env"
+                "%HELM_GDRIVE%/HELM/DEV-PROJECTS/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env",
+                "%HELM_GDRIVE%/HELM/DEV-PROJECTS/Connectors/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env"
               ],
               "key": "SHELL_MCP_SHELL_SECRET"
             },
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "D:/GDrive/HELM/DEV-PROJECTS/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env",
-                "D:/GDrive/HELM/DEV-PROJECTS/Connectors/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env"
+                "%HELM_GDRIVE%/HELM/DEV-PROJECTS/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env",
+                "%HELM_GDRIVE%/HELM/DEV-PROJECTS/Connectors/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env"
               ],
               "key": "SHELL_MCP_BEARER_TOKEN"
             }
@@ -96,16 +96,16 @@
             "shellSecret": {
               "type": "envFile",
               "paths": [
-                "D:/GDrive/HELM/DEV-PROJECTS/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env",
-                "D:/GDrive/HELM/DEV-PROJECTS/Connectors/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env"
+                "%HELM_GDRIVE%/HELM/DEV-PROJECTS/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env",
+                "%HELM_GDRIVE%/HELM/DEV-PROJECTS/Connectors/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env"
               ],
               "key": "SHELL_MCP_SHELL_SECRET"
             },
             "bearerToken": {
               "type": "envFile",
               "paths": [
-                "D:/GDrive/HELM/DEV-PROJECTS/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env",
-                "D:/GDrive/HELM/DEV-PROJECTS/Connectors/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env"
+                "%HELM_GDRIVE%/HELM/DEV-PROJECTS/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env",
+                "%HELM_GDRIVE%/HELM/DEV-PROJECTS/Connectors/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env"
               ],
               "key": "SHELL_MCP_BEARER_TOKEN"
             }
@@ -118,8 +118,8 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "D:/GDrive/HELM/DEV-PROJECTS/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env",
-            "D:/GDrive/HELM/DEV-PROJECTS/Connectors/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env"
+            "%HELM_GDRIVE%/HELM/DEV-PROJECTS/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env",
+            "%HELM_GDRIVE%/HELM/DEV-PROJECTS/Connectors/Remote Terminal MCP Connector/Repos/helm-terminal-mcp/.env"
           ],
           "key": "SHELL_MCP_BEARER_TOKEN"
         }
@@ -982,7 +982,7 @@
       "id": "helm-thread-monitor",
       "name": "HELM Thread Monitor",
       "repo": "trentet/helm-thread-monitor",
-      "description": "PRODUCTION HELM thread-status monitor connector (thread-monitor.trentt.me, served from KNOTTYAI-PC port 8850 through tunnel helm-thread-monitor; the token file cc reads is on the W540): thread reports, claims and reconcile. Tools: monitor_report, monitor_threads, monitor_claim, monitor_reconcile, monitor_server_build_info.",
+      "description": "PRODUCTION HELM thread-status monitor connector (thread-monitor.trentt.me, served from KNOTTYAI-PC port 8850 through tunnel helm-thread-monitor; cc reads the server's own token file, secrets/connector.token, on the host where cc runs): thread reports, claims and reconcile. Tools: monitor_report, monitor_threads, monitor_claim, monitor_reconcile, monitor_server_build_info.",
       "url": {
         "type": "literal",
         "value": "https://thread-monitor.trentt.me/mcp"
@@ -993,11 +993,9 @@
           "template": "https://thread-monitor.trentt.me/mcp?token={{bearerToken}}",
           "variables": {
             "bearerToken": {
-              "type": "envFile",
-              "paths": [
-                "%LOCALAPPDATA%/HELM/helm-thread-monitor/production/secrets/connector.env"
-              ],
-              "key": "THREAD_MONITOR_TOKEN"
+              "type": "fileRegex",
+              "path": "%LOCALAPPDATA%/HELM/helm-thread-monitor/production/secrets/connector.token",
+              "pattern": "[0-9A-Za-z_-]+"
             }
           }
         },
@@ -1006,11 +1004,9 @@
           "template": "https://thread-monitor.trentt.me/mcp?token={{bearerToken}}",
           "variables": {
             "bearerToken": {
-              "type": "envFile",
-              "paths": [
-                "%LOCALAPPDATA%/HELM/helm-thread-monitor/production/secrets/connector.env"
-              ],
-              "key": "THREAD_MONITOR_TOKEN"
+              "type": "fileRegex",
+              "path": "%LOCALAPPDATA%/HELM/helm-thread-monitor/production/secrets/connector.token",
+              "pattern": "[0-9A-Za-z_-]+"
             }
           }
         }
@@ -1019,11 +1015,9 @@
         "mode": "header",
         "headerName": "x-api-key",
         "headerValue": {
-          "type": "envFile",
-          "paths": [
-            "%LOCALAPPDATA%/HELM/helm-thread-monitor/production/secrets/connector.env"
-          ],
-          "key": "THREAD_MONITOR_TOKEN"
+          "type": "fileRegex",
+          "path": "%LOCALAPPDATA%/HELM/helm-thread-monitor/production/secrets/connector.token",
+          "pattern": "[0-9A-Za-z_-]+"
         }
       },
       "platforms": [

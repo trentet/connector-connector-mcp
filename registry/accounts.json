@@ -30,7 +30,7 @@
         "projects": [
           {
             "name": "HELM",
-            "instructions": { "type": "file", "path": "D:\\GDrive\\HELM\\LOADERS\\HELM LOADER STUB — UNIVERSAL v1.3 (paste this into Project instructions)" }
+            "instructions": { "type": "file", "path": "%HELM_GDRIVE%\\HELM\\LOADERS\\HELM LOADER STUB — UNIVERSAL v1.3 (paste this into Project instructions)" }
           }
         ]
       }
