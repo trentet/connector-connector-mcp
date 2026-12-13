@@ -1344,13 +1344,18 @@ requirements:
     (the page showed the sidebar with "Plugins"), and Anthropic's public help (support.claude.com article 11175166,
     read 13 Dec 2026) says custom connectors are now added from Customize > Connectors, "+ Add", "Add custom connector",
     with a "Sign-in method" choice and extra headers under "Other options". The owner answered "Fix and reinstall (75%)"
-    to the question whether to fix how Connector Connector reads that page. Now (1) data/selectors/claude.json lists the
-    list pages to try in order (listUrls: the old /yours page, then /customize/connectors) and the row selectors to try
-    on each (listRows: tr first, then main [role=row], main li and main links to connector pages); (2) a row is read in
-    the old table form ("Name Web [Custom] Status") or as lines: the name, then only labels (Web, Custom, Remote, Local,
-    Desktop) and a status line (listStatusLine); a row with no status and no Custom label, or with any other line, is
-    not a connector; (3) the first row selector whose rows parse is used, else a table that shows only its header (an
-    empty list); (4) rows that settle but of which none is a connector are refused, never read as an empty list, and
+    to the question whether to fix how Connector Connector reads that page. A list run with the first version of this
+    fix (13 Dec 2026 05:48 UTC) showed that /customize/connectors/yours now opens /plugins/yours ("Your plugins",
+    section "Active"), where each connector is a card with the buttons "View <name>" and "More actions for <name>".
+    Now (1) data/selectors/claude.json lists the list pages to try in order (listUrls: /plugins/yours, then the old
+    /customize/connectors/yours; never the marketplace page /plugins, which shows plugins that are not added), the row
+    selectors to try on each (listRows: tr, main [role=row]) and the card layout (listItems: a card per "View <name>"
+    button; its status is a status line in the card, else Connect when it has a Connect button, else the heading of its
+    section); (2) a row is read in the old table form ("Name Web [Custom] Status") or as lines: the name, then only
+    labels (Web, Custom, Remote, Local, Desktop) and a status line (listStatusLine); Connected or Active
+    (listConnectedStatus) counts as connected; a row with no status and no Custom label, or with any other line, is not
+    a connector; (3) the first row selector whose rows parse is used, then the cards, else a table that shows only its
+    header (an empty list); (4) rows that settle but of which none is a connector are refused, never read as an empty list, and
     every failure carries a one-line, redacted outline of each page tried (headings, tabs, links, buttons, row text,
     scoped to main) so a normal run shows what a further selector fix needs; (5) the add dialog is opened from the old
     address, else from "+ Add" then "Add custom connector"; the URL is filled first and the name wherever its box shows,
@@ -1360,7 +1365,7 @@ requirements:
     page was not seen by Claude, only described by the help page, so the new row and dialog forms are NOT FROM HIS
     WORDS: FOR HIS REVIEW.
   acceptance:
-  - {id: REQ-D024.AC1, text: "A row whose lines are the name, labels and a status is read as a connector; the old table rows read exactly as before."}
+  - {id: REQ-D024.AC1, text: "A row whose lines are the name, labels and a status is read as a connector, and a card on Your plugins is read by its View button; the old table rows read exactly as before."}
   - {id: REQ-D024.AC2, text: "A tab, a heading, a link or a row with any other line is never read as a connector."}
   - {id: REQ-D024.AC3, text: "The first row selector whose rows parse is used, else a header-only table; rows of which none is a connector are refused with the page outline."}
   - {id: REQ-D024.AC4, text: "The list pages are tried in order, and a failure on every page names each page with its outline and saves one screenshot."}
@@ -1372,7 +1377,8 @@ requirements:
   - {id: TC-D024-04, ac: REQ-D024.AC3, kind: positive, test: "test/claude-plugins-page.test.ts > TC-D024-04 picks the first row selector that shows connectors, then a header-only table, else none"}
   - {id: TC-D024-05, ac: REQ-D024.AC3, kind: negative, test: "test/claude-plugins-page.test.ts > TC-D024-05 refuses settled rows of which none is a connector, and quotes the page outline"}
   - {id: TC-D024-06, ac: REQ-D024.AC5, kind: positive, test: "test/claude-plugins-page.test.ts > TC-D024-06 the selector file names both list pages, the new row selectors and the new add-dialog wording"}
-  - {id: TC-D024-07, ac: REQ-D024.AC4, kind: positive, test: "test/claude-plugins-page.test.ts > TC-D024-07 moves on to the Customize > Connectors page when the old table page shows no table, and lists its rows"}
+  - {id: TC-D024-07, ac: REQ-D024.AC4, kind: positive, test: "test/claude-plugins-page.test.ts > TC-D024-07 reads the connector cards on the Your plugins page"}
+  - {id: TC-D024-09, ac: REQ-D024.AC4, kind: edge, test: "test/claude-plugins-page.test.ts > TC-D024-09 moves on to the next list page when the first shows no connectors, and reads its table"}
   - {id: TC-D024-08, ac: REQ-D024.AC4, kind: negative, test: "test/claude-plugins-page.test.ts > TC-D024-08 fails with every page's outline and one screenshot when no list page shows connectors"}
   files: [src/adapters/claude.ts, data/selectors/claude.json, docs/SPEC.md, test/claude-plugins-page.test.ts, test/claude-empty-list.test.ts]
   decision: {quote: "Fix and reinstall (75%)", at: '2026-12-13 05:22:20 UTC', source: "the owner's answer in the gorgaroth23 connectors thread (message cmsg_01XupCEpQPGJgc69otbHrLVL1KUbVTK1bCXhWY6EaatpWy) to: Can I fix how Connector Connector reads the new claude.ai Plugins page and reinstall it?; the new page forms are NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U026}

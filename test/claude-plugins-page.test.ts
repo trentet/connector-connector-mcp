@@ -16,6 +16,8 @@ describe("REQ-D024 claude connector list on the Customize > Connectors page", ()
     expect(parseRow("Gmail\nConnected")).toEqual({ name: "Gmail", custom: false, connected: true });
     expect(parseRow("HELM Shell\nCustom\nConnect")).toEqual({ name: "HELM Shell", custom: true, connected: false });
     expect(parseRow("HELM Drive\nWeb\nCustom\nNeeds reauthorization")).toEqual({ name: "HELM Drive", custom: true, connected: false, status: "Needs reauthorization" });
+    expect(parseRow("Connector Connector\nActive")).toEqual({ name: "Connector Connector", custom: false, connected: true });
+    expect(parseRow("DSM Connect\nInactive")).toEqual({ name: "DSM Connect", custom: false, connected: false, status: "Inactive" });
   });
 
   it("TC-D024-02 still reads the old table rows exactly as before", () => {
@@ -46,9 +48,11 @@ describe("REQ-D024 claude connector list on the Customize > Connectors page", ()
   });
 
   it("TC-D024-06 the selector file names both list pages, the new row selectors and the new add-dialog wording", () => {
-    expect(sel.listUrls).toEqual(["https://claude.ai/customize/connectors/yours", "https://claude.ai/customize/connectors"]);
+    expect(sel.listUrls).toEqual(["https://claude.ai/plugins/yours", "https://claude.ai/customize/connectors/yours"]);
+    expect(sel.listUrls).not.toContain("https://claude.ai/plugins");
     expect(sel.listRows[0]).toBe("tr");
-    expect(sel.listRows.length).toBeGreaterThan(1);
+    expect(sel.listItems.button).toBe("button[aria-label^='View ']");
+    expect(new RegExp(sel.listItems.label, "i").exec("View HELM Shell")?.[1]).toBe("HELM Shell");
     expect(new RegExp(sel.add.addHeaderText, "i").test("Add extra header")).toBe(true);
     expect(new RegExp(sel.add.addHeaderText, "i").test("Add header")).toBe(true);
     expect(new RegExp(sel.add.openAddButton, "i").test("+ Add")).toBe(true);
@@ -59,7 +63,7 @@ describe("REQ-D024 claude connector list on the Customize > Connectors page", ()
 describe("REQ-D024 claude adapter tries each list page", () => {
   afterEach(() => { vi.useRealTimers(); });
 
-  function ctxFor(rowsByUrl: Record<string, Record<string, string[]>>) {
+  function ctxFor(rowsByUrl: Record<string, Record<string, string[]>>, itemsByUrl: Record<string, string[]> = {}) {
     const visited: string[] = [];
     const shots: string[] = [];
     let at = "";
@@ -67,7 +71,8 @@ describe("REQ-D024 claude adapter tries each list page", () => {
       goto: async (u: string) => { at = u; visited.push(u); return null; },
       waitForSelector: async () => null,
       url: () => at,
-      evaluate: async () => "Customize Connectors",
+      // The card reader passes the listItems config; every other evaluate reads page text or the outline.
+      evaluate: async (_fn: unknown, arg?: { button?: string }) => (arg && typeof arg === "object" && arg.button ? itemsByUrl[at] ?? [] : "Your plugins"),
       $$eval: async (q: string) => rowsByUrl[at]?.[q] ?? [],
       screenshot: async (o: { path: string }) => { shots.push(o.path); },
     };
@@ -78,12 +83,21 @@ describe("REQ-D024 claude adapter tries each list page", () => {
     return { ctx, visited, shots };
   }
 
-  it("TC-D024-07 moves on to the Customize > Connectors page when the old table page shows no table, and lists its rows", async () => {
+  it("TC-D024-07 reads the connector cards on the Your plugins page", async () => {
     vi.useFakeTimers();
-    const { ctx, visited } = ctxFor({ [sel.listUrls[1]]: { "main li": ["Gmail\nConnected", "HELM Shell\nCustom\nConnect"] } });
+    const { ctx, visited } = ctxFor({}, { [sel.listUrls[0]]: ["Connector Connector\nActive", "HELM Shell\nConnect"] });
     const p = claudeAdapter().list(ctx);
     await vi.runAllTimersAsync();
-    await expect(p).resolves.toEqual({ names: ["Gmail", "HELM Shell (custom) [not connected]"] });
+    await expect(p).resolves.toEqual({ names: ["Connector Connector", "HELM Shell [not connected]"] });
+    expect(visited).toEqual([sel.listUrls[0]]);
+  });
+
+  it("TC-D024-09 moves on to the next list page when the first shows no connectors, and reads its table", async () => {
+    vi.useFakeTimers();
+    const { ctx, visited } = ctxFor({ [sel.listUrls[1]]: { tr: [HEADER, "Gmail Web Connected"] } });
+    const p = claudeAdapter().list(ctx);
+    await vi.runAllTimersAsync();
+    await expect(p).resolves.toEqual({ names: ["Gmail"] });
     expect(visited).toEqual(sel.listUrls);
   });
 
@@ -91,7 +105,7 @@ describe("REQ-D024 claude adapter tries each list page", () => {
     vi.useFakeTimers();
     const { ctx, shots } = ctxFor({});
     const p = claudeAdapter().list(ctx);
-    const done = expect(p).rejects.toThrow(/claude-list failed: connector list did not load on any list page; .*\/yours: .*page structure: .*customize\/connectors: .*page structure: .*\(screenshot: /);
+    const done = expect(p).rejects.toThrow(/claude-list failed: connector list did not load on any list page; .*plugins\/yours: .*page structure: .*customize\/connectors\/yours: .*page structure: .*\(screenshot: /);
     await vi.runAllTimersAsync();
     await done;
     expect(shots).toHaveLength(1);

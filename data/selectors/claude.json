@@ -3,10 +3,10 @@
   "addUrl": "https://claude.ai/customize/connectors?modal=add-custom-connector",
   "listUrl": "https://claude.ai/customize/connectors/yours",
   "listUrls": [
-    "https://claude.ai/customize/connectors/yours",
-    "https://claude.ai/customize/connectors"
+    "https://claude.ai/plugins/yours",
+    "https://claude.ai/customize/connectors/yours"
   ],
-  "_listUrlsNote": "Tried in order. claude.ai moved connectors under Customize > Connectors (Plugins page, seen 13 Dec 2026); the /yours table may no longer exist.",
+  "_listUrlsNote": "Tried in order. Seen 13 Dec 2026: /customize/connectors/yours now opens /plugins/yours (\"Your plugins\", section \"Active\"), where each connector is a card with buttons \"View <name>\" and \"More actions for <name>\" and no table. The marketplace page /plugins is never read as a list (it shows plugins that are not added).",
   "signedOutMarkers": [
     "continue with google",
     "log in",
@@ -15,12 +15,10 @@
   "listRow": "tr",
   "listRows": [
     "tr",
-    "main [role=row]",
-    "main li",
-    "main a[href*='/customize/connectors/']"
+    "main [role=row]"
   ],
   "_listRowsNote": "Tried in order on each list page; the first whose rows parse as connectors is used. Rows that never parse are refused, never read as an empty list.",
-  "listStatusLine": "^(connected|connect|disconnected|not connected|reconnect|needs .+|error.*|failed.*)$",
+  "listStatusLine": "^(connected|connect|active|disconnected|not connected|inactive|disabled|reconnect|needs .+|error.*|failed.*)$",
   "add": {
     "dialogHeading": "add custom connector",
     "namePlaceholder": "^name$",
@@ -65,5 +63,14 @@
     "accountEmailField": "email_address",
     "timeoutMs": 200000,
     "settleMs": 2500
-  }
+  },
+  "listItems": {
+    "_note": "Card layout of /plugins/yours: one card per connector, found by its View button. The card's status is a status line in the card, else Connect when the card has a Connect button, else the heading of the section it sits under (Active).",
+    "scope": "main",
+    "button": "button[aria-label^='View ']",
+    "label": "^View (.+)$",
+    "connectButton": "^connect$",
+    "sectionHeadings": "h2,h3,[role=heading]"
+  },
+  "listConnectedStatus": "^(connected|active)$"
 }

@@ -19,6 +19,7 @@ export interface Row { name: string; custom: boolean; connected: boolean; /** Ra
 const ICONS = /[\uE000-\uF8FF\u200B-\u200D\u2060\uFEFF]/g;
 const STATUS_LINE = rx(sel.listStatusLine ?? "^(connected|connect)$");
 const LABEL_LINE = /^(web|custom|remote|local|desktop)$/i;
+const CONNECTED = rx(sel.listConnectedStatus ?? "^connected$");
 
 /** True for the table's own header row ("Connector Type Status"). Exported for tests. */
 export const isHeaderRow = (text: string) => /^connector type status$/i.test(text.replace(ICONS, " ").trim().replace(/\s+/g, " "));
@@ -44,8 +45,8 @@ export function parseRow(text: string): Row | undefined {
   const custom = rest.some((l) => /^custom$/i.test(l));
   if (!statusLine && !custom) return undefined;
   if (rest.some((l) => l !== statusLine && !LABEL_LINE.test(l))) return undefined;
-  const row: Row = { name: lines[0], custom, connected: /^connected$/i.test(statusLine ?? "") };
-  if (statusLine && !/^(connected|connect)$/i.test(statusLine)) row.status = statusLine;
+  const row: Row = { name: lines[0], custom, connected: CONNECTED.test(statusLine ?? "") };
+  if (statusLine && !CONNECTED.test(statusLine) && !/^connect$/i.test(statusLine)) row.status = statusLine;
   return row;
 }
 
@@ -84,6 +85,10 @@ export async function settleRows(read: () => Promise<string[]>, pageText: () => 
 
 const LIST_URLS: string[] = sel.listUrls ?? [sel.listUrl];
 const LIST_ROWS: string[] = sel.listRows ?? [sel.listRow];
+/** The card layout (data/selectors/claude.json listItems): one card per connector, found by its "View <name>" button. */
+const ITEMS = sel.listItems as { scope: string; button: string; label: string; connectButton: string; sectionHeadings: string } | undefined;
+const ITEM_SEL = ITEMS ? `${ITEMS.scope} ${ITEMS.button}` : "";
+
 
 /** From the texts each row selector reads (in selector order), pick the list to settle on: the first selector with a row
  * that parses as a connector, else the first that shows only the table header (an empty list), else none. Exported for tests. */
@@ -104,7 +109,7 @@ export function rowsOrRefuse(texts: string[], describe: string): Row[] {
 /** One-line, redacted outline of the list page, scoped to main: headings, tabs, links, buttons and row-like text.
  * Put in a failure so a normal run shows what a selector fix needs. */
 async function outline(page: Page, redact: (s: string) => string): Promise<string> {
-  const data = await page.evaluate(() => {
+  const data = await page.evaluate((item: string) => {
     const root: ParentNode = document.querySelector("main") ?? document.body;
     const clean = (x: string | null | undefined, n = 80) => (x ?? "").replace(/[\uE000-\uF8FF\u200B-\u200D\u2060\uFEFF]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
     const all = (q: string) => [...root.querySelectorAll(q)];
@@ -116,28 +121,63 @@ async function outline(page: Page, redact: (s: string) => string): Promise<strin
       headings: all("h1,h2,h3,[role=heading]").filter(vis).map((e) => clean((e as HTMLElement).innerText)).filter(Boolean).slice(0, 10),
       tabs: all("[role=tab]").filter(vis).map((e) => clean((e as HTMLElement).innerText, 40)).slice(0, 10),
       links: all("a[href]").filter(vis).map((e) => clean((e as HTMLElement).innerText, 50) + " -> " + idless(new URL((e as HTMLAnchorElement).href, location.href).pathname)).slice(0, 25),
-      buttons: all("button,[role=button]").filter(vis).map((e) => clean(e.getAttribute("aria-label") || (e as HTMLElement).innerText, 40)).filter(Boolean).slice(0, 25),
+      buttons: all("button,[role=button]").filter(vis).map((e) => clean(e.getAttribute("aria-label") || (e as HTMLElement).innerText, 40)).filter(Boolean).slice(0, 60),
       rows: all("tr,[role=row],li,[role=listitem]").filter(vis).map((e) => clean((e as HTMLElement).innerText.replace(/\n+/g, " | "), 120)).filter(Boolean).slice(0, 20),
+      cards: item ? all(item).map((b) => { let c: Element = b; while (c.parentElement && c.parentElement !== root && c.parentElement.querySelectorAll(item).length === 1) c = c.parentElement; return clean((c as HTMLElement).innerText.replace(/\n+/g, " | "), 150); }).slice(0, 15) : [],
     };
-  }).catch((e) => ({ outlineError: String(e).slice(0, 200) }));
+  }, ITEMS?.button ?? "").catch((e) => ({ outlineError: String(e).slice(0, 200) }));
   return redact(JSON.stringify(data)).slice(0, 3000);
 }
 
+/** Read the cards as row text "<name>\n<status>": the name from the View button's label; the status from a status line
+ * in the card, else "Connect" when the card has a Connect button, else the heading of the section the card sits under.
+ * A card is the largest box around its View button that holds no other View button. */
+async function readItems(page: Page): Promise<string[]> {
+  if (!ITEMS) return [];
+  const got = await page.evaluate((c) => {
+    const root = document.querySelector(c.scope);
+    if (!root) return [] as string[];
+    const clean = (x: string) => x.replace(/[\uE000-\uF8FF\u200B-\u200D\u2060\uFEFF]/g, " ").replace(/\s+/g, " ").trim();
+    const heads = [...root.querySelectorAll(c.sectionHeadings)];
+    const out: string[] = [];
+    for (const b of [...root.querySelectorAll(c.button)]) {
+      const m = new RegExp(c.label, "i").exec(b.getAttribute("aria-label") ?? "");
+      if (!m) continue;
+      let card: Element = b;
+      while (card.parentElement && card.parentElement !== root && card.parentElement.querySelectorAll(c.button).length === 1) card = card.parentElement;
+      const lines = ((card as HTMLElement).innerText ?? "").split(/\n+/).map(clean).filter(Boolean);
+      const statusLine = lines.find((l) => new RegExp(c.status, "i").test(l));
+      const hasConnect = [...card.querySelectorAll("button,[role=button]")].some((x) => new RegExp(c.connectButton, "i").test(clean((x as HTMLElement).innerText || x.getAttribute("aria-label") || "")));
+      const section = heads.filter((h) => h.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
+      out.push(`${clean(m[1])}\n${statusLine ?? (hasConnect ? "Connect" : clean((section as HTMLElement | undefined)?.innerText ?? "")) || "unknown"}`);
+    }
+    return out;
+  }, { ...ITEMS, status: sel.listStatusLine as string });
+  return Array.isArray(got) ? got : [];
+}
+
+/** Row text for one row selector, the card layout included. */
+async function readSel(page: Page, q: string): Promise<string[]> {
+  if (q === ITEM_SEL) return readItems(page).catch(() => [] as string[]);
+  return page.$$eval(q, (rs) => rs.map((r) => (r as HTMLElement).innerText)).catch(() => [] as string[]);
+}
+const ROW_SELS = ITEM_SEL ? [...LIST_ROWS, ITEM_SEL] : LIST_ROWS;
+
 /** Open the connector list and read its rows. Each list page in LIST_URLS is tried in order; on each, the row selectors
- * in LIST_ROWS are read together and settled by settleRows. Returns the rows and the selector they came from. */
+ * in LIST_ROWS and then the card layout are read together and settled by settleRows. Returns the rows and the selector they came from. */
 async function openList(ctx: AdapterContext): Promise<{ rows: Row[]; rowSel: string }> {
   const s = await ctx.session();
   const failures: string[] = [];
   for (const url of LIST_URLS) {
     await s.page.goto(url, { waitUntil: "domcontentloaded", timeout: 45000 });
-    await s.page.waitForSelector(LIST_ROWS.join(","), { timeout: 20000 }).catch(() => {});
+    await s.page.waitForSelector(ROW_SELS.join(","), { timeout: 20000 }).catch(() => {});
     await assertSignedIn(s.page);
-    let rowSel = LIST_ROWS[0];
+    let rowSel = ROW_SELS[0];
     try {
       const texts = await settleRows(
         async () => {
           const found: { sel: string; texts: string[] }[] = [];
-          for (const q of LIST_ROWS) found.push({ sel: q, texts: await s.page.$$eval(q, (rs) => rs.map((r) => (r as HTMLElement).innerText)).catch(() => [] as string[]) });
+          for (const q of ROW_SELS) found.push({ sel: q, texts: await readSel(s.page, q) });
           const picked = pickRows(found);
           if (picked) rowSel = picked.sel;
           return picked?.texts ?? [];
@@ -250,7 +290,7 @@ async function connectIfNeeded(ctx: AdapterContext, name: string): Promise<Row |
   const { rowSel } = await openList(ctx);
   // Same substring-match hazard as remove() (fixed above): hasText on a plain string matches
   // "name" as a prefix too, so this must resolve the exact row by parsed name, not loose hasText.
-  const rowTexts = await s.page.$$eval(rowSel, (rs) => rs.map((r) => (r as HTMLElement).innerText));
+  const rowTexts = await readSel(s.page, rowSel);
   const rowIndex = rowTexts.findIndex((t) => parseRow(t)?.name === name);
   if (rowIndex >= 0) {
     const row = s.page.locator(rowSel).nth(rowIndex);
@@ -306,7 +346,7 @@ export function claudeAdapter(): PlatformAdapter {
         // exact collision deleted a TEST-tier connector while trying to repair its production
         // counterpart. Use the same exact-name match parseRow()/find() already use elsewhere in this
         // file instead.
-        const rowTexts = await page.$$eval(rowSel, (rs) => rs.map((r) => (r as HTMLElement).innerText));
+        const rowTexts = await readSel(page, rowSel);
         const rowIndex = rowTexts.findIndex((t) => parseRow(t)?.name === c.name);
         if (rowIndex < 0) throw new Error(`row for "${c.name}" not found (listed ${rowTexts.length} rows)`);
         const tr = page.locator(rowSel).nth(rowIndex);
