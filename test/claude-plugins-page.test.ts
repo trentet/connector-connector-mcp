@@ -12,6 +12,14 @@ const HEADER = "Connector\tType\tStatus";
 const sel = JSON.parse(fs.readFileSync(path.resolve("data", "selectors", "claude.json"), "utf8"));
 
 describe("REQ-D024 claude connector list on the Customize > Connectors page", () => {
+  it("REQ-D024: active section is selected instead of its Connectors subsection; inactive and attention cards remain visible", () => {
+    expect(sel.listItems.sectionHeadings).toBe("section h2");
+    expect(parseRow("Patchright MCP\nActive")).toEqual({ name: "Patchright MCP", custom: false, connected: true });
+    expect(parseRow("HELM Desktop Control\nActive")).toEqual({ name: "HELM Desktop Control", custom: false, connected: true });
+    expect(parseRow("Figma\nNot active")?.connected).toBe(false);
+    expect(parseRow("arr-mcp-connector TEST\nNeeds attention")?.connected).toBe(false);
+    expect(sel.add.duplicateUrlTexts).toContain("you already have a connector with this url");
+  });
   it("TC-D024-01 reads a row whose lines are the name, labels and a status", () => {
     expect(parseRow("Gmail\nConnected")).toEqual({ name: "Gmail", custom: false, connected: true });
     expect(parseRow("HELM Shell\nCustom\nConnect")).toEqual({ name: "HELM Shell", custom: true, connected: false });
