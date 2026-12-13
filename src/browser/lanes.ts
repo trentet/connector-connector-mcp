@@ -2,6 +2,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { announceLeaseMode, takeBrowserLease, type BrowserLease } from "./brokerLease.js";
 import { capacityByHardware, hasHeadroom, headroomLimits } from "./hostload.js";
 
 /**
@@ -124,6 +125,7 @@ let exitHook = false;
  * Throws a clear error when no lane frees up within `waitMs`.
  */
 export async function acquireLane(opts: { waitMs?: number } = {}): Promise<Lane> {
+  announceLeaseMode(); // REQ-D021 B1: one line per process
   const dir = lanesDir();
   fs.mkdirSync(dir, { recursive: true });
   const max = maxLanes(), base = portBase();
@@ -137,8 +139,14 @@ export async function acquireLane(opts: { waitMs?: number } = {}): Promise<Lane>
       if (await portInUse(base + i)) { try { fs.rmSync(lock, { force: true }); } catch { /* ignore */ } continue; } // a foreign process owns that port: skip the slot
       held.add(lock);
       let released = false;
-      const lane: Lane = { index: i, port: base + i, release() { if (released) return; released = true; held.delete(lock); try { fs.rmSync(lock, { force: true }); } catch { /* best effort */ } } };
-      try { await admit(dir, lock); } catch (e) { lane.release(); throw e; }
+      let lease: BrowserLease | undefined;
+      // REQ-D021 B6: the broker lease lives exactly as long as the lane, so every release (close, failed launch, failed admission) deletes it; it never throws.
+      const lane: Lane = { index: i, port: base + i, release() { if (released) return; released = true; held.delete(lock); try { fs.rmSync(lock, { force: true }); } catch { /* best effort */ } if (lease) void lease.release(); } };
+      try {
+        // REQ-D021 B2: the host-wide queue decides order first; cc's own gate (memory and CPU) still runs after a grant.
+        lease = await takeBrowserLease();
+        await admit(dir, lock);
+      } catch (e) { lane.release(); throw e; }
       return lane;
 
     }
