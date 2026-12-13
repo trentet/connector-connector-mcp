@@ -149,7 +149,8 @@ async function readItems(page: Page): Promise<string[]> {
       const statusLine = lines.find((l) => new RegExp(c.status, "i").test(l));
       const hasConnect = [...card.querySelectorAll("button,[role=button]")].some((x) => new RegExp(c.connectButton, "i").test(clean((x as HTMLElement).innerText || x.getAttribute("aria-label") || "")));
       const section = heads.filter((h) => h.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
-      out.push(`${clean(m[1])}\n${statusLine ?? (hasConnect ? "Connect" : clean((section as HTMLElement | undefined)?.innerText ?? "")) || "unknown"}`);
+      const status = statusLine ?? (hasConnect ? "Connect" : clean((section as HTMLElement | undefined)?.innerText ?? ""));
+      out.push(`${clean(m[1])}\n${status || "unknown"}`);
     }
     return out;
   }, { ...ITEMS, status: sel.listStatusLine as string });
