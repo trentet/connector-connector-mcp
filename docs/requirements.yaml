@@ -964,6 +964,7 @@ requirements:
   - {id: REQ-D018.AC2, text: "With health.publicUrl set, a renewal is ok only when the host check passes and the public address answers HTTP 200 containing the contains text; the detail says the public address was checked."}
   - {id: REQ-D018.AC3, text: "When the host check passes but the public address does not answer, or answers another status, until waitSeconds ends, the renewal fails, the error names the public address and what it answered, and the previous token is restored with a second restart."}
   - {id: REQ-D018.AC4, text: "The registry accepts publicUrl only as an https URL with no query or fragment; helm-drive's entry names https://mcp.trentt.me/health."}
+  - {id: REQ-D018.AC5, text: "A standard SSH target with a verified matching local address, OS, account and absolute local secrets path uses LocalTransport; gate, ambiguous and non-local targets retain their configured transport."}
   test_cases:
   - {id: TC-D018-01, ac: REQ-D018.AC1, kind: positive, test: "test/reauth.test.ts > TC-D018-01 the restart environment drops cc's own server variables in any case and keeps the rest"}
   - {id: TC-D018-02, ac: REQ-D018.AC1, kind: positive, test: "test/reauth.test.ts > TC-D018-02 a command run by LocalTransport does not see HOST or PORT from cc's environment"}
@@ -971,7 +972,10 @@ requirements:
   - {id: TC-D018-04, ac: REQ-D018.AC3, kind: negative, test: "test/reauth.test.ts > TC-D018-04 host check ok but the public address refuses: the renewal fails, names the address, restores the old token"}
   - {id: TC-D018-05, ac: REQ-D018.AC3, kind: edge, test: "test/reauth.test.ts > TC-D018-05 the public address that never answers fails the renewal with did not answer"}
   - {id: TC-D018-06, ac: REQ-D018.AC4, kind: negative, test: "test/reauth.test.ts > TC-D018-06 publicUrl must be https with no query; the shipped registry names the Drive public health address"}
-  files: [src/core/transport.ts, src/core/reauth.ts, src/core/types.ts, src/core/registry.ts, registry/connectors.json, test/reauth.test.ts]
+  - {id: TC-D018-07, ac: REQ-D018.AC5, kind: positive, test: "test/transport-local-target.test.ts > TC-D018-07 verified local Windows identity uses LocalTransport without an SSH key"}
+  - {id: TC-D018-08, ac: REQ-D018.AC5, kind: negative, test: "test/transport-local-target.test.ts > TC-D018-08 gates, remote targets, ambiguous paths and nonstandard ports stay on their configured transport"}
+  - {id: TC-D018-09, ac: REQ-D018.AC5, kind: edge, test: "test/transport-local-target.test.ts > TC-D018-09 POSIX user and absolute path are exact; identity discovery failure preserves SSH"}
+  files: [src/core/transport.ts, src/core/reauth.ts, src/core/types.ts, src/core/registry.ts, registry/connectors.json, test/reauth.test.ts, test/transport-local-target.test.ts]
   tools: [cc_reauth]
   decision: {quote: fix it, at: '2026-11-25 21:55 UTC', source: "the owner's message in the bank-export project; the design (stripping cc's server variables, the public check) is NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U019}
 - id: REQ-U018
