@@ -15,3 +15,21 @@ The temporary archive guard had expired; its identical existing 30-minute/five-h
 ## 2026-12-13 07:36–07:37 CST: OAuth transport deployment
 
 PR #132 merged to main 2569c8f3bcf6536c0595d53d8ea57faa18b13754 at 13:36:03Z after required cc/req-gate passed (569 tests, 22/22 changed lines, nine requirement cases). Existing production installer deployed main at 13:36:54.914Z during an idle window, preserving task export and previous receipt in production/logs/incident-deploy-20261213-073641. Local and public health returned HTTP 200 at 07:37:09 CST. Native cc_reauth dry_run for helm-audio-mcp and helm-vision-mcp returned ok=true and credentials readable on this machine. Real helm-vision-mcp renewal returned ACCOUNT_NOT_AUTHORIZED: the account signed in on Google could not be read; an unverified session is never used (observed before 07:37:37 CST; wrapper INVALID_ARGUMENT). No account check changed; no alternate route used to defeat refusal. Native Drive search independently passed. KPC replica remains unrecovered; Vision restoration not verified. Existing ChatGPT refresh PRs #85 and #89 have failed required gate statuses. No schema change deployed.
+
+
+## 2026-12-13 09:46–09:50 CST: ChatGPT native refresh acceptance
+
+PR #133 (ed1a776ad3b643f45517735b49c11a7304a7a6a1) remote required check passed:
+cc/req-gate pass 0 pass: traceability ok, 615 tests passed, changed-line coverage 97.7% (385/394), 9 test cases
+Local gate likewise recorded 615 passed, 17 skipped, 0 failed. Candidate built, then its account-resolved production source reader independently returned:
+{"source":"production MCP server","connector":"patchright-mcp","complete":true,"tools":32,"fingerprint":"1bece4de577474f2708b9c05b96744f211bf32ff9cb5acd00bac5204f3c36378","openProperties":["headless","session","ticket","attachable"],"openRequired":["headless"],"navigateProperties":["url","session"],"status":"source catalog read verified"}
+
+Native current production verification run run_ebceef1be21039d6, 09:48:09 AM CST:
+ACCOUNT_NOT_AUTHORIZED: the account signed in on chatgpt could not be read; an unverified session is never used
+The browser exited. Read-only identity diagnostic of the same explicitly named account's clone (configured identity endpoint, no connector setting reads or writes) returned:
+{"navigationStatus":200,"http":200,"mime":"application/json","shape":[],"userObject":false,"emailPresent":false,"ui":{"loginButton":true,"signupButton":true,"authPath":false},"exactAccountMatch":false}
+Existing account-authorization metadata check returned:
+{"namedAccount":true,"verifiedRegistryMethod":null,"googleCredentialReferenceConfigured":true,"configuredForChatGPT":true}
+The browser session is signed out. The configured Google credential reference does not itself establish the ChatGPT login method. No account guard changed; no login attempted with inferred credentials. PR #133 remains unmerged pending authenticated platform acceptance, not a failed test gate. The universal schema freshness issue #88 remains open.
+
+Fleet inventory and live W540 task check establish two existing CC installations: KNOTTYAI-PC production 2569c8f, W540 2f60aac (scheduled Google renewal enabled, hub and tunnel disabled). W540 had active CC-profile Chrome processes and is a planned-down host; its existing runtime update was not started, and no task was enabled or disabled. WIN-TEST/NAS had no CC installation in the available inventory snapshot; applicability of new installations and ESXI-T330 is not established. The completed prior KPC release was host-specific, not a fleet-wide completion.
