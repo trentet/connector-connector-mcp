@@ -19,7 +19,7 @@
           "variables": {
             "base": {
               "type": "fileRegex",
-              "path": "D:/GDrive/HELM/DEV-PROJECTS/Connectors/HELM Drive MCP Connector/Repos/helm-drive-mcp/connector-info.txt",
+              "path": "%HELM_GDRIVE%/HELM/DEV-PROJECTS/Connectors/HELM Drive MCP Connector/Repos/helm-drive-mcp/connector-info.txt",
               "pattern": "https://mcp\\.trentt\\.me/mcp\\?token=[^\\s\"'<>]+"
             }
           }
@@ -30,7 +30,7 @@
           "variables": {
             "base": {
               "type": "fileRegex",
-              "path": "D:/GDrive/HELM/DEV-PROJECTS/Connectors/HELM Drive MCP Connector/Repos/helm-drive-mcp/connector-info.txt",
+              "path": "%HELM_GDRIVE%/HELM/DEV-PROJECTS/Connectors/HELM Drive MCP Connector/Repos/helm-drive-mcp/connector-info.txt",
               "pattern": "https://mcp\\.trentt\\.me/mcp\\?token=[^\\s\"'<>]+"
             }
           }
@@ -42,7 +42,7 @@
         "headerValue": {
           "type": "envFile",
           "paths": [
-            "D:/GDrive/HELM/DEV-PROJECTS/Connectors/Vault MCP Connector/Repos/vault-mcp/.env"
+            "%HELM_GDRIVE%/HELM/DEV-PROJECTS/Connectors/Vault MCP Connector/Repos/vault-mcp/.env"
           ],
           "key": "VAULT_MCP_BEARER_TOKEN"
         }

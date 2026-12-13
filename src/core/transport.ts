@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { GoogleOAuthDef } from "./types.js";
+import { findDriveRoot } from "./driveRoot.js";
 
 /**
  * Where a connector's secrets live and how to reach them: this machine, or another one over ssh/scp. `cc reauth` only needs five
@@ -23,9 +24,9 @@ export interface Transport {
   fetchText(url: string): Promise<string | undefined>;
 }
 
-/** `%NAME%` -> process.env.NAME (this machine only; unknown names are left as written so the failure is visible). */
-export function expandEnv(s: string, env: NodeJS.ProcessEnv = process.env): string {
-  return s.replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (m, n: string) => env[n] ?? m);
+/** `%NAME%` -> process.env.NAME (this machine only; unknown names are left as written so the failure is visible). %HELM_GDRIVE% falls back to findDriveRoot() (REQ-D025). */
+export function expandEnv(s: string, env: NodeJS.ProcessEnv = process.env, exists?: (p: string) => boolean): string {
+  return s.replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (m, n: string) => env[n] ?? (n === "HELM_GDRIVE" ? findDriveRoot(exists) : undefined) ?? m);
 }
 
 /**
