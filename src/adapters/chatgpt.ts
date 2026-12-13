@@ -1,3 +1,9 @@
+import { refreshPluginUI } from "./chatgptRefresh.js";
+import { readChatGPTInstalledToolCatalog, inputContractCatalog } from "./chatgptCatalog.js";
+import { readLiveServerToolCatalog } from "../core/liveToolCatalog.js";
+import { reconcileToolSchemas } from "../core/schemaFreshness.js";
+import { readPlatformAccount } from "../browser/identity.js";
+import type { BrowserSession } from "../browser/chrome.js";
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "patchright";
@@ -106,6 +112,34 @@ async function openPluginPage(ctx: AdapterContext, name: string): Promise<Page> 
   return page;
 }
 
+async function openPluginSettingsDetail(ctx: AdapterContext, name: string): Promise<Page> {
+  const page = (await ctx.session()).page;
+  await page.goto(sel.update.managementUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
+  await sleep(3000);
+  if (new URL(page.url()).origin !== "https://chatgpt.com" || new URL(page.url()).pathname !== "/settings/plugins-settings" || !(await signedIn(page))) {
+    throw new Error("Not on an authenticated ChatGPT Plugins settings page");
+  }
+  const hrefs: string[] = await page.locator('main a[href*="/settings/plugins-settings/plugin_"]').evaluateAll(
+    (anchors, target) => anchors
+      .filter((a) => ((a as HTMLElement).innerText ?? "").split("\n").map((line) => line.trim()).filter(Boolean)[0] === target)
+      .map((a) => (a as HTMLAnchorElement).href), name,
+  );
+  if (hrefs.length !== 1) throw new Error("The requested installed plugin cannot be uniquely identified");
+  const detail = new URL(hrefs[0]);
+  if (detail.origin !== "https://chatgpt.com" || !/^\/settings\/plugins-settings\/plugin_[^/]+$/.test(detail.pathname)) {
+    throw new Error("Unexpected ChatGPT plugin settings detail URL");
+  }
+  await page.goto(detail.href, { waitUntil: "domcontentloaded", timeout: 45000 });
+  if (new URL(page.url()).origin !== detail.origin || new URL(page.url()).pathname !== detail.pathname) throw new Error("Plugin detail redirected to a different installation");
+  // Wait for asynchronous settings hydration before testing connector identity or status.
+  await page.getByRole("heading", { name, exact: true }).waitFor({ timeout: 12000 });
+  if ((await page.getByRole("heading", { name, exact: true }).count()) !== 1) {
+    throw new Error("Plugin settings detail heading differs from the requested target");
+  }
+  await page.waitForFunction(() => /^connected on$/im.test((document.querySelector("main") as HTMLElement | null)?.innerText ?? ""), undefined, { timeout: 12000, polling: 400 }).catch(() => { throw new Error("Plugin detail did not reach Connected on state"); });
+
+  return page;
+}
 type ConnectionState = "connected" | "not-connected" | "unreadable";
 /**
  * Connection state on a plugin's own page: a "Connected" label when ChatGPT completed its handshake with the server,
@@ -189,7 +223,40 @@ export function chatgptAdapter(): PlatformAdapter {
       for (let i = 0; i < 5; i++) { if (!(await pageHasName(ctx, c.name))) return { status: "ok", detail: `"${c.name}" deleted` }; await sleep(3000); }
       return { status: "error", detail: `confirmed delete but "${c.name}" is still in the Installed list` };
     },
-    async update() { return { status: "not-implemented", detail: "chatgpt update not yet mapped" }; },
+    async update(ctx, c): Promise<AdapterOutcome> {
+      const session = await ctx.session();
+      if (!ctx.account?.email) return { status: "error", detail: "Named account email unavailable" };
+      const expected = await acctRule.registryIdentity("chatgpt", acctRule.expectedIdentity(ctx.account, "chatgpt"));
+      const readAccount = async () => {
+        const probe = await session.context.newPage();
+        try {
+          const seen = await readPlatformAccount("chatgpt", { ...session, page: probe } as BrowserSession);
+          acctRule.assertSameIdentity("chatgpt", expected, seen);
+          return expected.email ?? null;
+        } finally { await probe.close().catch(() => undefined); }
+      };
+      // Never navigate a new installation or invoke the legacy login routine on an unverified account.
+      if (await readAccount() !== expected.email) return { status: "error", detail: "Account not verified" };
+      const page = await guarded(session, "chatgpt-settings-target", ctx.redact, () => openPluginSettingsDetail(ctx, c.name));
+      const originalPath = new URL(page.url()).pathname;
+      const match = /^\/settings\/plugins-settings\/plugin_([a-zA-Z0-9_-]+)$/.exec(originalPath);
+      if (!match) return { status: "error", detail: "Cannot verify installed connector identity" };
+      const originalId = match[1];
+      const freshness = await reconcileToolSchemas({
+        expectedAccount: expected.email!,
+        readAccount,
+        readServerCatalog: async () => inputContractCatalog(await readLiveServerToolCatalog(c, "chatgpt")),
+        readPlatformCatalog: async () => inputContractCatalog(await readChatGPTInstalledToolCatalog(page, c.name, originalId)),
+        refreshNative: async (installationId) => {
+          if (installationId !== originalId || new URL(page.url()).origin !== "https://chatgpt.com" || new URL(page.url()).pathname !== originalPath) throw new Error("Installed connector identity changed");
+          const ui = await guarded(session, "chatgpt-refresh", ctx.redact, () => refreshPluginUI(page, c.name, sel.update));
+          if (ui.reviewRequired) throw new Error("Refresh needs review; no confirmation submitted");
+          return { acknowledged: ui.clicked, installationId, mode: "native-in-place" as const };
+        },
+      });
+      if (freshness.status !== "CURRENT") return { status: "error", detail: "Tool input schema freshness: " + freshness.status + " (" + (freshness.reason ?? "unverified") + "). Existing installation preserved." };
+      return { status: "ok", detail: freshness.refreshed ? "Native Refresh completed in place; tool names and input properties/required match independent readback. Existing installation preserved." : "Tool names and input properties/required already match; no changes made. Output contracts and descriptions not certified." };
+    },
     async add(ctx, c, ifExisting): Promise<AdapterOutcome> {
       const page = await openPlugins(ctx);
       const s = await ctx.session();
