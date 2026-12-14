@@ -3,7 +3,7 @@
 # behaviour is not backfilled here; gate.code and gate.tools_in_scope list exactly what this ledger covers.
 gate:
   id_pattern: '\b(?:REQ-[UDG]\d{3}|ACCT-(?:\d{3}|[PCV]\d{2}))\b'
-  code: ['^src/core/signInMethod\.ts$', '^src/core/accountChoice\.ts$', '^src/core/accountRegistry\.ts$', '^src/core/accounts\.ts$', '^src/core/vaultClient\.ts$', '^src/adapters/grok\.ts$', '^src/browser/googleConsent\.ts$', '^src/core/signinHealth\.ts$', '^src/cli\.ts$', '^src/server/app\.ts$', '^src/core/runner\.ts$', '^src/adapters/grokLoginWait\.ts$', '^src/core/runJobs\.ts$', '^src/core/jobProcs\.ts$', '^src/browser/chrome\.ts$', '^src/browser/identity\.ts$', '^src/browser/signin\.ts$', '^src/adapters/types\.ts$', '^src/browser/seed\.ts$', '^scripts/req_gate\.py$', '^scripts/hooks/[^/.]+$']
+  code: ['^src/adapters/chatgpt\.ts$', '^src/adapters/chatgptSignIn\.ts$', '^src/adapters/chatgptRefresh\.ts$', '^src/adapters/chatgptCatalog\.ts$', '^src/core/liveToolCatalog\.ts$', '^src/core/schemaFreshness\.ts$', '^src/core/toolSchema\.ts$', '^src/core/signInMethod\.ts$', '^src/core/accountChoice\.ts$', '^src/core/accountRegistry\.ts$', '^src/core/accounts\.ts$', '^src/core/vaultClient\.ts$', '^src/adapters/grok\.ts$', '^src/browser/googleConsent\.ts$', '^src/core/signinHealth\.ts$', '^src/cli\.ts$', '^src/server/app\.ts$', '^src/core/runner\.ts$', '^src/adapters/grokLoginWait\.ts$', '^src/core/runJobs\.ts$', '^src/core/jobProcs\.ts$', '^src/browser/chrome\.ts$', '^src/browser/identity\.ts$', '^src/browser/signin\.ts$', '^src/adapters/types\.ts$', '^src/browser/seed\.ts$', '^scripts/req_gate\.py$', '^scripts/hooks/[^/.]+$']
   tests: ['^test/.+\.ts$']
   tool_files: ['^src/server/app\.ts$']
   tools_in_scope: [cc_signin, cc_run, cc_reauth]
@@ -1435,3 +1435,49 @@ requirements:
   - {id: TC-D025-05, ac: REQ-D025.AC4, kind: positive, test: "test/drive-root.test.ts > TC-D025-05 the thread monitor reads its server's own token file"}
   files: [src/core/driveRoot.ts, src/core/secrets.ts, src/core/transport.ts, registry/connectors.json, registry/selftest.json, registry/accounts.json, docs/SPEC.md, test/drive-root.test.ts, test/fixtures.ts]
   decision: {quote: "you literally have to fix it yourself", at: '2026-12-12 22:20:25 UTC', source: "the owner's message in the main chat (message cmsg_01XupCEpQPGJgc69otbHrLVLHoaAxRJXCUtVtuVYmX3W9s); the candidate list is NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U027}
+
+- id: REQ-U028
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-11-12'
+  source: "Operator directive recorded in GitHub issue #88, 2026-11-12"
+  quotes:
+  - "It's unacceptable for us to have outdated connectors on any platform so that requires mediate solution."
+  implemented_by: [REQ-D026]
+- id: REQ-D026
+  kind: derived
+  status: decided
+  title: Account-verified non-destructive ChatGPT input-schema refresh
+  text: >-
+    Recovery of the bounded ChatGPT portion of issue #88, previously developed in PRs #85 and #89.
+    Compare account-resolved live MCP tools/list with the exact installed action names and input
+    properties/required fields. Refresh the same installation using only its native control when stale,
+    then independently read both contracts and reverify account identity. This is an implementation
+    clarification, NOT FROM THE OWNER'S WORDS: FOR HIS REVIEW. Description/output equivalence,
+    other platforms, automated sweeps, current live account acceptance and universal completion
+    are explicitly outstanding; no claim of full issue #88 compliance.
+  acceptance:
+  - {id: REQ-D026.AC1, text: "A matching verified input catalog causes no mutation; stale input contracts require native refresh and independent readback."}
+  - {id: REQ-D026.AC2, text: "Missing/mismatched accounts, ambiguous targets, review dialogs and unverified readback fail closed; existing installations are preserved."}
+  - {id: REQ-D026.AC3, text: "The account-resolved live endpoint is used with its own credential, bounded pagination and no redirects; invalid inputs and authorization failures reveal no secret."}
+  - {id: REQ-D026.AC4, text: "Native authenticated metadata is read for the exact installation and invalid, missing or mismatched catalogs are rejected."}
+  - {id: REQ-D026.AC5, text: "A positively signed-out ChatGPT session may recover through the explicitly authorized named Google account; missing identity, mismatched methods, unexpected origins and challenges do not permit connector action; the final runner identity guard remains unchanged."}
+  test_cases:
+  - {id: TC-D026-01, ac: REQ-D026.AC1, kind: positive, test: "test/chatgpt-refresh-integration.test.ts > TC-D026-01 verifies exact named account and leaves matching installation unchanged"}
+  - {id: TC-D026-02, ac: REQ-D026.AC1, kind: positive, test: "test/chatgpt-refresh-integration.test.ts > TC-D026-02 refreshes only stale input contracts and reads both catalogs back"}
+  - {id: TC-D026-03, ac: REQ-D026.AC2, kind: negative, test: "test/chatgpt-refresh-integration.test.ts > TC-D026-03 refuses missing or mismatched identity before navigation or refresh"}
+  - {id: TC-D026-04, ac: REQ-D026.AC2, kind: negative, test: "test/chatgpt-refresh-integration.test.ts > TC-D026-04 refuses ambiguous, cross-origin, or disconnected detail pages"}
+  - {id: TC-D026-05, ac: REQ-D026.AC2, kind: negative, test: "test/chatgpt-refresh-integration.test.ts > TC-D026-05 refuses review, mismatched installation and unsuccessful readback"}
+  - {id: TC-D026-06, ac: REQ-D026.AC3, kind: positive, test: "test/schema-transport-fixture.test.ts > TC-D026-06 uses the account-resolved endpoint and credential with bounded pagination"}
+  - {id: TC-D026-07, ac: REQ-D026.AC3, kind: negative, test: "test/schema-transport-fixture.test.ts > TC-D026-07 refuses unauthorized or invalid endpoints without exposing credentials"}
+  - {id: TC-D026-08, ac: REQ-D026.AC4, kind: positive, test: "test/schema-transport-fixture.test.ts > TC-D026-08 accepts the exact authenticated connector GET and validated readback"}
+  - {id: TC-D026-09, ac: REQ-D026.AC4, kind: negative, test: "test/schema-transport-fixture.test.ts > TC-D026-09 rejects wrong detail, changed identity, unauthorized response and malformed input contracts"}
+  - {id: TC-D026-10, ac: REQ-D026.AC5, kind: positive, test: "test/chatgpt-signin-recovery.test.ts > TC-D026-10 proves signed-out state and named credential before sign-in then checks the returned account"}
+  - {id: TC-D026-11, ac: REQ-D026.AC5, kind: negative, test: "test/chatgpt-signin-recovery.test.ts > TC-D026-11 refuses unreadable sessions, missing account, wrong method and unapproved credential"}
+  - {id: TC-D026-12, ac: REQ-D026.AC5, kind: negative, test: "test/chatgpt-signin-recovery.test.ts > TC-D026-12 does not overwrite a session with a readable identity"}
+  - {id: TC-D026-13, ac: REQ-D026.AC5, kind: negative, test: "test/chatgpt-signin-recovery.test.ts > TC-D026-13 stops unexpected origins, ambiguous controls and owner verification challenges"}
+  - {id: TC-D026-14, ac: REQ-D026.AC5, kind: negative, test: "test/chatgpt-signin-recovery.test.ts > TC-D026-14 refuses to type a password when Google account identity is not established"}
+  files: [src/adapters/chatgpt.ts, src/adapters/chatgptRefresh.ts, src/adapters/chatgptCatalog.ts, src/core/liveToolCatalog.ts, src/core/schemaFreshness.ts, src/core/toolSchema.ts, data/selectors/chatgpt.json, test/schema-freshness.test.ts, test/chatgpt-refresh.test.ts, test/chatgpt-catalog.test.ts, test/chatgpt-refresh-integration.test.ts, test/schema-transport-fixture.test.ts, src/adapters/chatgptSignIn.ts, test/chatgpt-signin-recovery.test.ts]
+  tools: [cc_run]
+  decision: {quote: "It's unacceptable for us to have outdated connectors on any platform", at: '2026-11-12', source: "GitHub issue #88, operator directive; bounded input-contract implementation FOR HIS REVIEW", from: REQ-U028}

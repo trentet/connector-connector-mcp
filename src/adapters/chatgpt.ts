@@ -1,10 +1,15 @@
+import { ensureChatGPTSignedIn } from "./chatgptSignIn.js";
+import { refreshPluginUI } from "./chatgptRefresh.js";
+import { readChatGPTInstalledToolCatalog, inputContractCatalog } from "./chatgptCatalog.js";
+import { readLiveServerToolCatalog } from "../core/liveToolCatalog.js";
+import { reconcileToolSchemas } from "../core/schemaFreshness.js";
+import { readPlatformAccount } from "../browser/identity.js";
+import type { BrowserSession } from "../browser/chrome.js";
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "patchright";
 import { guarded } from "../browser/chrome.js";
 import { sleep } from "../browser/dom.js";
-import { deleteCredential, getCredential, signInStore, waitForCredential } from "../core/vaultClient.js";
-import { detectSignInOptions, loadSignInOptions, resolveSignInMethod } from "../core/signInMethod.js";
 import * as acctRule from "../core/accountChoice.js";
 import type { AdapterContext, AdapterOutcome, PlatformAdapter } from "./types.js";
 
@@ -16,65 +21,11 @@ async function signedIn(page: Page): Promise<boolean> {
   return !(sel.signedOutMarkers as string[]).some((m) => body.includes(m));
 }
 
-/**
- * Login: "Continue with Google" (Google is already signed in in the profile; password only if asked), then OpenAI's SMS
- * code. The code is never typed by a human into this process: the operator submits it to a one-time vault entry
- * (vault_request_secret) which is read here, entered, and deleted.
- */
-async function login(ctx: AdapterContext): Promise<void> {
-  const s = await ctx.session();
-  const page = s.page;
-  const google = await getCredential(sel.loginVaultLabel);
-  const redact = (x: string) => { let o = ctx.redact(x); for (const v of [google?.password, google?.username]) if (v) o = o.split(v).join("<REDACTED>"); return o; };
-  await guarded(s, "chatgpt-login", redact, async () => {
-    await page.goto(sel.loginUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
-    await sleep(2500);
-    const popupP = s.context.waitForEvent("page", { timeout: 6000 }).catch(() => null);
-    await page.getByRole("button", { name: rx(sel.login.continueWithGoogle) }).first().click();
-    const popup = await popupP;
-    let cur = popup ?? page;
-    await cur.waitForLoadState("domcontentloaded").catch(() => {});
-    await sleep(3500);
-    if (cur.url().includes("accounts.google.com")) {
-      if (!google?.password) throw new Error(`Google asked for credentials but vault entry "${sel.loginVaultLabel}" has no password`);
-      // ACCT-C12: the entry's sign-in method (set, else settled from accounts.google.com's options), then a check, not
-      // a default: this flow signs in through "Continue with Google", so the recorded method must be google.
-      const { method } = await resolveSignInMethod({ label: sel.loginVaultLabel, site: "accounts.google.com", entryMethod: google.signInMethod, detect: async () => detectSignInOptions(loadSignInOptions(path.resolve("data", "selectors", "signin-options.json")), "accounts.google.com") }, { ...acctRule.ccMethodErrors, store: signInStore });
-      acctRule.assertFlowMethod("chatgpt.com's Continue with Google login", method, "google");
-      if (await cur.locator(sel.login.googleEmailInput).count()) {
-        await cur.locator(sel.login.googleEmailInput).fill(google.username ?? "");
-        await cur.getByRole("button", { name: rx(sel.login.googleNext) }).click();
-        await sleep(3500);
-      }
-      if (await cur.locator(sel.login.googlePasswordInput).count()) {
-        await cur.locator(sel.login.googlePasswordInput).first().fill(google.password);
-        await cur.getByRole("button", { name: rx(sel.login.googleNext) }).click();
-        await sleep(6000);
-      }
-    }
-    cur = s.context.pages().find((p) => /auth\.openai\.com|chatgpt\.com/.test(p.url())) ?? cur;
-    if (/mfa-challenge/.test(cur.url()) || (await cur.locator(sel.login.mfaCodeInput).count())) {
-      const c = await waitForCredential(sel.smsCodeVaultLabel, sel.smsWaitMinutes * 60 * 1000);
-      if (!c) throw new Error(`OpenAI is waiting for an SMS code; timed out after ${sel.smsWaitMinutes} min waiting for vault entry "${sel.smsCodeVaultLabel}" (operator: vault_request_secret with that label)`);
-      const code = (c.password || c.username || "").replace(/\D/g, "");
-      await cur.locator(sel.login.mfaCodeInput).fill(code);
-      await cur.getByRole("button", { name: rx(sel.login.mfaContinue) }).click();
-      await deleteCredential(sel.smsCodeVaultLabel).catch(() => {});
-      await sleep(7000);
-    }
-  });
-}
-
 async function openPlugins(ctx: AdapterContext): Promise<Page> {
   const s = await ctx.session();
   await s.page.goto(sel.pluginsUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
   await sleep(3500);
-  if (!(await signedIn(s.page))) {
-    await login(ctx);
-    await s.page.goto(sel.pluginsUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
-    await sleep(3500);
-    if (!(await signedIn(s.page))) throw new Error("chatgpt.com still shows signed out after login");
-  }
+  if (new URL(s.page.url()).origin !== "https://chatgpt.com" || !(await signedIn(s.page))) throw new acctRule.AccountNotAuthorizedError("ChatGPT session expired after verification; no plugin action taken");
   return s.page;
 }
 
@@ -106,6 +57,34 @@ async function openPluginPage(ctx: AdapterContext, name: string): Promise<Page> 
   return page;
 }
 
+async function openPluginSettingsDetail(ctx: AdapterContext, name: string): Promise<Page> {
+  const page = (await ctx.session()).page;
+  await page.goto(sel.update.managementUrl, { waitUntil: "domcontentloaded", timeout: 45000 });
+  await sleep(3000);
+  if (new URL(page.url()).origin !== "https://chatgpt.com" || new URL(page.url()).pathname !== "/settings/plugins-settings" || !(await signedIn(page))) {
+    throw new Error("Not on an authenticated ChatGPT Plugins settings page");
+  }
+  const hrefs: string[] = await page.locator('main a[href*="/settings/plugins-settings/plugin_"]').evaluateAll(
+    (anchors, target) => anchors
+      .filter((a) => ((a as HTMLElement).innerText ?? "").split("\n").map((line) => line.trim()).filter(Boolean)[0] === target)
+      .map((a) => (a as HTMLAnchorElement).href), name,
+  );
+  if (hrefs.length !== 1) throw new Error("The requested installed plugin cannot be uniquely identified");
+  const detail = new URL(hrefs[0]);
+  if (detail.origin !== "https://chatgpt.com" || !/^\/settings\/plugins-settings\/plugin_[^/]+$/.test(detail.pathname)) {
+    throw new Error("Unexpected ChatGPT plugin settings detail URL");
+  }
+  await page.goto(detail.href, { waitUntil: "domcontentloaded", timeout: 45000 });
+  if (new URL(page.url()).origin !== detail.origin || new URL(page.url()).pathname !== detail.pathname) throw new Error("Plugin detail redirected to a different installation");
+  // Wait for asynchronous settings hydration before testing connector identity or status.
+  await page.getByRole("heading", { name, exact: true }).waitFor({ timeout: 12000 });
+  if ((await page.getByRole("heading", { name, exact: true }).count()) !== 1) {
+    throw new Error("Plugin settings detail heading differs from the requested target");
+  }
+  await page.waitForFunction(() => /^connected on$/im.test((document.querySelector("main") as HTMLElement | null)?.innerText ?? ""), undefined, { timeout: 12000, polling: 400 }).catch(() => { throw new Error("Plugin detail did not reach Connected on state"); });
+
+  return page;
+}
 type ConnectionState = "connected" | "not-connected" | "unreadable";
 /**
  * Connection state on a plugin's own page: a "Connected" label when ChatGPT completed its handshake with the server,
@@ -151,6 +130,7 @@ const pageHasName = async (ctx: AdapterContext, name: string) => (await readInst
 export function chatgptAdapter(): PlatformAdapter {
   return {
     platform: "chatgpt",
+    ensureSignedIn: (ctx) => ensureChatGPTSignedIn(ctx, sel),
     async probe(ctx) { await openPlugins(ctx); return { status: "ok", detail: "signed in to chatgpt.com" }; },
     async list(ctx) { return { names: await readInstalled(ctx) }; },
     async verify(ctx, c): Promise<AdapterOutcome> {
@@ -189,7 +169,40 @@ export function chatgptAdapter(): PlatformAdapter {
       for (let i = 0; i < 5; i++) { if (!(await pageHasName(ctx, c.name))) return { status: "ok", detail: `"${c.name}" deleted` }; await sleep(3000); }
       return { status: "error", detail: `confirmed delete but "${c.name}" is still in the Installed list` };
     },
-    async update() { return { status: "not-implemented", detail: "chatgpt update not yet mapped" }; },
+    async update(ctx, c): Promise<AdapterOutcome> {
+      const session = await ctx.session();
+      if (!ctx.account?.email) return { status: "error", detail: "Named account email unavailable" };
+      const expected = await acctRule.registryIdentity("chatgpt", acctRule.expectedIdentity(ctx.account, "chatgpt"));
+      const readAccount = async () => {
+        const probe = await session.context.newPage();
+        try {
+          const seen = await readPlatformAccount("chatgpt", { ...session, page: probe } as BrowserSession);
+          acctRule.assertSameIdentity("chatgpt", expected, seen);
+          return expected.email ?? null;
+        } finally { await probe.close().catch(() => undefined); }
+      };
+      // Never navigate a new installation or invoke the legacy login routine on an unverified account.
+      if (await readAccount() !== expected.email) return { status: "error", detail: "Account not verified" };
+      const page = await guarded(session, "chatgpt-settings-target", ctx.redact, () => openPluginSettingsDetail(ctx, c.name));
+      const originalPath = new URL(page.url()).pathname;
+      const match = /^\/settings\/plugins-settings\/plugin_([a-zA-Z0-9_-]+)$/.exec(originalPath);
+      if (!match) return { status: "error", detail: "Cannot verify installed connector identity" };
+      const originalId = match[1];
+      const freshness = await reconcileToolSchemas({
+        expectedAccount: expected.email!,
+        readAccount,
+        readServerCatalog: async () => inputContractCatalog(await readLiveServerToolCatalog(c, "chatgpt")),
+        readPlatformCatalog: async () => inputContractCatalog(await readChatGPTInstalledToolCatalog(page, c.name, originalId)),
+        refreshNative: async (installationId) => {
+          if (installationId !== originalId || new URL(page.url()).origin !== "https://chatgpt.com" || new URL(page.url()).pathname !== originalPath) throw new Error("Installed connector identity changed");
+          const ui = await guarded(session, "chatgpt-refresh", ctx.redact, () => refreshPluginUI(page, c.name, sel.update));
+          if (ui.reviewRequired) throw new Error("Refresh needs review; no confirmation submitted");
+          return { acknowledged: ui.clicked, installationId, mode: "native-in-place" as const };
+        },
+      });
+      if (freshness.status !== "CURRENT") return { status: "error", detail: "Tool input schema freshness: " + freshness.status + " (" + (freshness.reason ?? "unverified") + "). Existing installation preserved." };
+      return { status: "ok", detail: freshness.refreshed ? "Native Refresh completed in place; tool names and input properties/required match independent readback. Existing installation preserved." : "Tool names and input properties/required already match; no changes made. Output contracts and descriptions not certified." };
+    },
     async add(ctx, c, ifExisting): Promise<AdapterOutcome> {
       const page = await openPlugins(ctx);
       const s = await ctx.session();
