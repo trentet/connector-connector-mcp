@@ -72,17 +72,23 @@ export async function driveSignIn(o: DriveSignInOptions): Promise<SignInResult> 
     await btn.click({ timeout: 10000 });
     log(`clicked "${spec.continueWithGoogle}" on ${safeUrl(page.url())}`);
     const deadline = Date.now() + spec.timeoutMs;
-    let streak = 0, last = "";
-    for (let i = 0; i < g.limits.maxSteps * 2; i++) {
+    let streak = 0, last = "", actions = 0;
+    // The configured action cap bounds actual sign-in actions, not harmless
+    // observations while a normal OAuth callback or redirect is still pending.
+    // The existing wall-clock deadline and all identity/consent checks remain.
+    while (actions < g.limits.maxSteps * 2) {
       if (await o.hasSession()) return await confirm("signed-in");
       if (Date.now() > deadline) throw new Error(`sign-in did not finish within ${spec.timeoutMs / 1000}s`);
       const gp = [page, ...o.context.pages()].find((p) => !p.isClosed() && isGoogleHost(p.url(), g)); // the same tab after a redirect, or a popup
-      if (!gp) { await sleep(g.limits.settleMs); continue; } // between pages, or back on claude.ai waiting for the cookie
+      if (!gp) {
+        await sleep(Math.min(g.limits.settleMs, Math.max(0, deadline - Date.now())));
+        continue; // no sign-in action, only wait for normal redirect/session
+      }
       const action = await advanceOneStep(gp, o.credential, g, "signin");
       if (!action) {
         if (gp.url().includes(g.paths.challenge)) {
           log(`Google asked for 2-step verification at ${safeUrl(gp.url())}; waiting up to ${g.limits.twoFaGraceMs / 1000}s for someone to approve it on the phone`);
-          const end = Date.now() + g.limits.twoFaGraceMs;
+          const end = Math.min(deadline, Date.now() + g.limits.twoFaGraceMs);
           while (Date.now() < end && !gp.isClosed() && gp.url().includes(g.paths.challenge) && !(await o.hasSession())) await sleep(3000);
           if (!gp.isClosed() && gp.url().includes(g.paths.challenge) && !(await o.hasSession())) throw new Error("Google asked for 2-step verification that nobody approved in time; run the sign-in again and approve it on the phone");
           continue;
@@ -91,13 +97,14 @@ export async function driveSignIn(o: DriveSignInOptions): Promise<SignInResult> 
         if (++streak >= g.limits.sameUrlStreak) throw new Error(`no recognized sign-in control at ${safeUrl(gp.url())} (captcha, account problem or a new Google screen); fix data/selectors/google-consent.json`);
         continue;
       }
+      actions++;
       const at = safeUrl(gp.url());
       streak = at === last ? streak + 1 : 0; last = at;
       if (streak >= g.limits.sameUrlStreak) throw new Error(`${streak} actions in a row left ${at} unchanged`);
       await sleep(g.limits.settleMs);
       log(`${action} (${at})`);
     }
-    throw new Error("sign-in never reached claude.ai");
+    throw new Error("sign-in action limit reached without a confirmed claude.ai session");
   } finally { await page.close().catch(() => undefined); }
 }
 
