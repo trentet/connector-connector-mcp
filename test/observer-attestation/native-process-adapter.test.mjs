@@ -83,3 +83,32 @@ test('REQ-G003 refuses 14-character stop prefix with altered native creation tim
 test('REQ-G003 refuses 14-character stop prefix within actual job membership',()=>{const x=input();const root=x.native.rows.find(r=>r.eventId==='1'&&r.processId===x.jobReadback.rootPid);root.imageName='C:\\Windows\\System32\\git-remote-https.exe';x.native.rows.find(r=>r.eventId==='2'&&r.processId===root.processId).imageName='git-remote-htt';assert.throws(()=>normalize({...x,cacheRoot:x.reviewed.cacheRoot}),/altered native stop/);});
 test('REQ-G003 rejects unrelated cache process even with observed 14-character stop prefix',()=>reject(x=>{const [a]=unrelatedStop(x,'git-remote-https.exe','git-remote-htt');a.imageName='C:\\cache\\git-remote-https.exe';},/unattributed cache/));
 test('REQ-G003 rejects escaped descendant even with observed 14-character stop prefix',()=>reject(x=>{const [a,b]=unrelatedStop(x,'git-remote-https.exe','git-remote-htt');x.native.rows.splice(-2);const r=x.native.rows[1],at=Date.parse(r.eventAt);a.eventAt=a.createTime=dt(at);a.parentProcessId=x.jobReadback.rootPid;b.eventAt=b.exitTime=dt(at);b.createTime=a.createTime;x.native.rows.splice(1,0,a,b);},/descendant escaped/));
+
+
+// CP08 turn112 real native trace: a pre-existing installed-browser process exited
+// with basename-only ETW image. No historical path is assumed; positive cases
+// require a precise, separate protected native-handle snapshot from before trace.
+function pretraceBrowser(x){
+ const at=Date.parse(x.native.startedAt), created=dt(at-10000).replace(/Z$/,'1234Z');
+ const row={eventId:'2',eventAt:dt(at),processId:'900',parentProcessId:'',createTime:created,exitTime:dt(at),processSequenceNumber:'99900',imageName:'chrome.exe',sessionId:''};
+ x.native.rows.unshift(row);
+ const inventory={source:'Win32_Process+OpenProcess/GetProcessTimes/QueryFullProcessImageNameW',startedAt:dt(at-300),endedAt:dt(at-100),rows:[{pid:'900',createdAt:created,path:'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',name:'chrome.exe'}]};
+ x.native.pretraceBrowserInventory=inventory;return {row,inventory,entry:inventory.rows[0]};
+}
+test('TC-G003-PRETRACE-01 exact native handle snapshot permits only unrelated pretrace browser exit',()=>{const x=input();pretraceBrowser(x);assert.equal(privileged(produce(x)),true);});
+test('TC-G003-PRETRACE-02 missing snapshot still rejects historical ambiguous browser stop',()=>reject(x=>{pretraceBrowser(x);delete x.native.pretraceBrowserInventory;},/unmatched native stop/));
+test('TC-G003-PRETRACE-03 different PID rejects',()=>reject(x=>pretraceBrowser(x).entry.pid='901',/unmatched native stop/));
+test('TC-G003-PRETRACE-04 one 100ns tick changed rejects',()=>reject(x=>pretraceBrowser(x).entry.createdAt=pretraceBrowserTime(x),/unmatched native stop/));
+function pretraceBrowserTime(x){return x.native.pretraceBrowserInventory.rows[0].createdAt.replace('1234Z','1235Z');}
+test('TC-G003-PRETRACE-05 cache path rejects',()=>reject(x=>pretraceBrowser(x).entry.path='C:\\cache\\chrome.exe',/unsafe or ambiguous/));
+test('TC-G003-PRETRACE-06 stale observation rejects',()=>reject(x=>{const v=pretraceBrowser(x).inventory;v.startedAt=dt(Date.parse(x.native.startedAt)-2500);v.endedAt=dt(Date.parse(x.native.startedAt)-1500);},/inventory window/));
+test('TC-G003-PRETRACE-07 after trace observation rejects',()=>reject(x=>pretraceBrowser(x).inventory.endedAt=dt(Date.parse(x.native.startedAt)+1),/inventory window/));
+test('TC-G003-PRETRACE-08 duplicate inventory PID rejects',()=>reject(x=>{const v=pretraceBrowser(x).inventory;v.rows.push({...v.rows[0]});},/unsafe or ambiguous/));
+test('TC-G003-PRETRACE-09 mismatched full path name rejects',()=>reject(x=>pretraceBrowser(x).entry.path='C:\\Windows\\other.exe',/unsafe or ambiguous/));
+test('TC-G003-PRETRACE-10 duplicated pretrace stop rejects',()=>reject(x=>{const {row}=pretraceBrowser(x);x.native.rows.unshift({...row});},/unmatched native stop/));
+test('TC-G003-PRETRACE-11 wrong stop basename rejects',()=>reject(x=>pretraceBrowser(x).row.imageName='chrome-other.exe',/unmatched native stop/));
+test('TC-G003-PRETRACE-12 unexpected source rejects',()=>reject(x=>pretraceBrowser(x).inventory.source='caller assertion',/invalid protected/));
+test('TC-G003-PRETRACE-13 in-window stop is never excused even with prior snapshot',()=>reject(x=>pretraceBrowser(x).row.createTime=x.native.startedAt,/unmatched native stop/));
+test('TC-G003-PRETRACE-14 job stop is never excused even with prior snapshot',()=>reject(x=>{const v=pretraceBrowser(x);v.row.processId=v.entry.pid=x.jobReadback.rootPid;},/unmatched native stop/));
+test('TC-G003-PRETRACE-15 ETW zero-padded nanosecond representation matches 100ns FILETIME exactly',()=>{const x=input();const v=pretraceBrowser(x);v.row.createTime=v.row.createTime.replace('Z','00Z');assert.equal(privileged(produce(x)),true);});
+test('TC-G003-PRETRACE-16 nonzero sub-100ns ETW fraction rejects instead of rounding',()=>reject(x=>{const v=pretraceBrowser(x);v.row.createTime=v.row.createTime.replace('Z','01Z');},/invalid precise pretrace creation time/));

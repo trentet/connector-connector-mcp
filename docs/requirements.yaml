@@ -204,6 +204,22 @@ requirements:
   - {id: TC-G003-FIXTURE-04, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/attestation.test.mjs > TC-G003-FIXTURE-04 REQ-G003 REQ-G004: exact synchronous guard refuses qualification-only result/changed launch or duplicate flags"}
   - {id: TC-G003-FIXTURE-02, ac: REQ-G003.AC12, kind: negative, test: "test/fixture-native-auth.test.mjs > TC-G003-FIXTURE-02 fail closed on changed native event, host, binary, feature flags, proof age, mode or launch count"}
   - {id: TC-G003-FIXTURE-03, ac: REQ-G003.AC12, kind: negative, test: "test/fixture-native-auth.test.mjs > TC-G003-FIXTURE-03 real fixture scan refuses direct launch or raw import before collection"}
+  - {id: TC-G003-PRETRACE-01, ac: REQ-G003.AC12, kind: positive, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-01 exact native handle snapshot permits only unrelated pretrace browser exit"}
+  - {id: TC-G003-PRETRACE-02, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-02 missing snapshot still rejects historical ambiguous browser stop"}
+  - {id: TC-G003-PRETRACE-03, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-03 different PID rejects"}
+  - {id: TC-G003-PRETRACE-04, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-04 one 100ns tick changed rejects"}
+  - {id: TC-G003-PRETRACE-05, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-05 cache path rejects"}
+  - {id: TC-G003-PRETRACE-06, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-06 stale observation rejects"}
+  - {id: TC-G003-PRETRACE-07, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-07 after trace observation rejects"}
+  - {id: TC-G003-PRETRACE-08, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-08 duplicate inventory PID rejects"}
+  - {id: TC-G003-PRETRACE-09, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-09 mismatched full path name rejects"}
+  - {id: TC-G003-PRETRACE-10, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-10 duplicated pretrace stop rejects"}
+  - {id: TC-G003-PRETRACE-11, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-11 wrong stop basename rejects"}
+  - {id: TC-G003-PRETRACE-12, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-12 unexpected source rejects"}
+  - {id: TC-G003-PRETRACE-13, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-13 in-window stop is never excused even with prior snapshot"}
+  - {id: TC-G003-PRETRACE-14, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-14 job stop is never excused even with prior snapshot"}
+  - {id: TC-G003-PRETRACE-15, ac: REQ-G003.AC12, kind: positive, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-15 ETW zero-padded nanosecond representation matches 100ns FILETIME exactly"}
+  - {id: TC-G003-PRETRACE-16, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-16 nonzero sub-100ns ETW fraction rejects instead of rounding"}
   files: [scripts/change-gate.mjs, scripts/status-poster.mjs, scripts/run-req-gate-poster.ps1, scripts/install-req-gate-poster.ps1, test/change-gate.test.ts, test/status-poster.test.ts]
   note: >
     The new files are listed here and are measured by this check's own coverage rule; they are added to gate.code once

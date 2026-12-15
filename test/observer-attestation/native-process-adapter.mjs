@@ -33,13 +33,37 @@ function checkMap(m){
     new Set(m.map(x=>norm(x.native))).size!==m.length||new Set(m.map(x=>norm(x.drive))).size!==m.length)fail('invalid or ambiguous actual drive map');
 }
 export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baselineCache}){
- if(!exact(native,['source','requestedAt','startedAt','endedAt','eventsLost','logBuffersLost','realtimeBuffersLost','buffersWritten','driveMap','rows'])||
+ const nativeKeys=['source','requestedAt','startedAt','endedAt','eventsLost','logBuffersLost','realtimeBuffersLost','buffersWritten','driveMap','rows'];
+ if((!exact(native,nativeKeys)&&!exact(native,[...nativeKeys,'pretraceBrowserInventory']))||
     native.source!=='Microsoft-Windows-Kernel-Process/22FB2CD6-0E7B-422B-A0C7-2FAD1FD0E716'||native.eventsLost!==0||native.logBuffersLost!==0||native.realtimeBuffersLost!==0||
     !nat(native.buffersWritten)||native.buffersWritten<1||!Array.isArray(native.rows)||!native.rows.length||native.rows.length>100000)fail('lossy or incomplete actual trace');
  checkMap(native.driveMap);
  const requestedMs=ms(native.requestedAt),startedMs=ms(native.startedAt),endedMs=ms(native.endedAt);
  if(startedMs<requestedMs||endedMs<=startedMs||!Array.isArray(baselineCache)||baselineCache.length!==0)fail('trace window or cache baseline not clean');
  const cache=resolveNativeImage(cacheRoot,native.driveMap);
+ // Exact protected native handle snapshots corroborate an unrelated pre-existing
+ // browser stop whose ETW image is basename-only. This is not a fabricated start.
+ // Historical captures without it preserve the original strict rejection.
+ const exactTicks=x=>{
+   const m=typeof x==='string'&&/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/.exec(x);
+   // ETW XML can render 9 fractional digits while GetProcessTimes is a 100ns FILETIME.
+   // Only zero-padding is representational; never round away a meaningful sub-tick.
+   if(!m||/[1-9]/.test((m[2]??'').slice(7)))fail('invalid precise pretrace creation time');ms(x);
+   return m[1]+'.'+(m[2]??'').padEnd(9,'0')+'Z';
+ };
+ const pretrace=new Map(),pretraceStopped=new Set();
+ if(Object.hasOwn(native,'pretraceBrowserInventory')){
+   const v=native.pretraceBrowserInventory;
+   if(!exact(v,['source','startedAt','endedAt','rows'])||v.source!=='Win32_Process+OpenProcess/GetProcessTimes/QueryFullProcessImageNameW'||!Array.isArray(v.rows)||v.rows.length>2048)fail('invalid protected pretrace inventory');
+   const b=ms(v.startedAt),e=ms(v.endedAt);
+   if(e<b||e-b>10000||e>requestedMs||requestedMs-e>1000)fail('invalid protected pretrace inventory window');
+   for(const r of v.rows){
+     if(!exact(r,['pid','createdAt','path','name'])||!bareImage(r.name)||!browserLike(r.name))fail('invalid protected pretrace browser row');
+     const n=pid(r.pid),created=ms(r.createdAt),image=resolveNativeImage(r.path,native.driveMap);
+     if(n===0||created>b||pretrace.has(n)||within(image,cache)||norm(path.win32.basename(image))!==norm(r.name))fail('unsafe or ambiguous protected pretrace browser row');
+     pretrace.set(n,{created:exactTicks(r.createdAt),image,name:r.name});
+   }
+ }
  if(!exact(jobReadback,['id','rootPid','observedPids','totalAssigned','activeAtEnd','limitTerminated','breakawayAllowed','assignmentVerified'])||
     typeof jobReadback.id!=='string'||!jobReadback.id||!Array.isArray(jobReadback.observedPids)||!jobReadback.observedPids.length||
     jobReadback.totalAssigned!==jobReadback.observedPids.length||jobReadback.activeAtEnd!==0||jobReadback.limitTerminated!==0||jobReadback.breakawayAllowed!==false||jobReadback.assignmentVerified!==true)fail('actual job accounting not complete');
@@ -85,7 +109,15 @@ export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baseli
          if(r.imageName){
             // Kernel stop ImageName is often basename-only (sometimes 15-character
             // truncation). A pre-ready unrelated stop is not a process start.
-            if(bareImage(r.imageName)){if(browserLike(r.imageName))fail('unmatched native stop');}
+            if(bareImage(r.imageName)){
+               if(browserLike(r.imageName)){
+                 const prior=pretrace.get(process.pid);
+                 // Exact 100ns creation identity and native handle path are required.
+                 // No fallback, truncated basename, PID-only match or cache/job stop.
+                 if(!prior||pretraceStopped.has(process.pid)||prior.created!==exactTicks(r.createTime)||norm(prior.name)!==norm(r.imageName.trim())||within(prior.image,cache))fail('unmatched native stop');
+                 pretraceStopped.add(process.pid);
+               }
+            }
             else if(within(resolveNativeImage(r.imageName,native.driveMap),cache))fail('unmatched native stop');
          }
          continue;
