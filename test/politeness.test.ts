@@ -1,3 +1,5 @@
+import { fixtureBrowserPath, fixtureRawArguments } from "./fixture-browser.mjs";
+import { launchFixtureRaw, openFixtureRaw } from "./fixture-raw-browser.js";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -6,10 +8,10 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { capacityByHardware, hasHeadroom, headroomLimits, sampleCpuBusy } from "../src/browser/hostload.js";
 import { acquireLane } from "../src/browser/lanes.js";
-import { launchChrome, openSession as realOpen, shutdownChrome, type BrowserSession } from "../src/browser/chrome.js";
+import { shutdownChrome, type BrowserSession } from "../src/browser/chrome.js";
 
 const tmp = (p: string) => fs.mkdtempSync(path.join(os.tmpdir(), p));
-const CHROME = process.env.CC_TEST_CHROME ?? (fs.existsSync("/opt/pw-browsers") ? fs.readdirSync("/opt/pw-browsers").filter((d) => d.startsWith("chromium-")).map((d) => `/opt/pw-browsers/${d}/chrome-linux/chrome`).find((p) => fs.existsSync(p)) : undefined);
+const CHROME = fixtureBrowserPath("raw");
 const keys = ["CC_LANES_DIR", "CC_MAX_CONCURRENCY", "CC_LANE_PORT_BASE", "CC_ADMIT", "CC_ADMIT_MAX_CPU", "CC_ADMIT_MIN_FREE_GB", "CC_ADMIT_WAIT_MS", "CC_ADMIT_SETTLE_MS", "CC_BROWSER_CORES", "CC_CHROME_PATH", "CC_BROWSER_MASTER", "CC_CHROME_EXTRA_ARGS", "CC_CACHE_DIR", "CC_CHROME_PRIORITY"];
 afterEach(() => { for (const k of keys) delete process.env[k]; });
 
@@ -107,9 +109,9 @@ describe.skipIf(!CHROME)("browser politeness (real Chromium)", () => {
     await new Promise<void>((r) => site.listen(0, "127.0.0.1", r));
     const origin = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
     const master = tmp("cc-master-"); const cache = tmp("cc-cache-");
-    Object.assign(process.env, { CC_CHROME_PATH: CHROME, CC_BROWSER_MASTER: master, CC_CHROME_EXTRA_ARGS: HEADLESS, CC_LANES_DIR: tmp("cc-lanes-"), CC_MAX_CONCURRENCY: "1", CC_LANE_PORT_BASE: "9770", CC_CACHE_DIR: cache, CC_ADMIT: "off" });
-    const seed = await launchChrome(master, 9790); await shutdownChrome(undefined, seed.child, seed.exited); // a cold master with a profile in it
-    const open = async () => realOpen() as Promise<BrowserSession>;
+    Object.assign(process.env, { CC_CHROME_PATH: CHROME, CC_BROWSER_MASTER: master, CC_CHROME_EXTRA_ARGS: fixtureRawArguments(HEADLESS), CC_LANES_DIR: tmp("cc-lanes-"), CC_MAX_CONCURRENCY: "1", CC_LANE_PORT_BASE: "9770", CC_CACHE_DIR: cache, CC_ADMIT: "off" });
+    const seed = await launchFixtureRaw(master, 9790); await shutdownChrome(undefined, seed.child, seed.exited); // a cold master with a profile in it
+    const open = async () => openFixtureRaw() as Promise<BrowserSession>;
     try {
       const a = await open(); await a.page.goto(origin); await a.close();
       expect(hits).toBe(1);

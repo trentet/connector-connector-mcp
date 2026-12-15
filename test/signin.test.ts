@@ -1,8 +1,9 @@
+import { launchFixtureChromium } from "./fixture-browser.mjs";
 // @reqs ACCT-C01 ACCT-C06
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { chromium, type Browser, type BrowserContext } from "patchright";
+import { type Browser, type BrowserContext } from "patchright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConsentSpec, type ConsentSpec } from "../src/browser/googleConsent.js";
 import { driveSignIn, loadSignInSpec, type SignInSpec } from "../src/browser/signin.js";
@@ -13,15 +14,7 @@ import { driveSignIn, loadSignInSpec, type SignInSpec } from "../src/browser/sig
  * and the places `cc browser signin` must stop: an Allow/consent screen, an account chooser that shows only someone else's account,
  * and claude.ai reporting a different email (the sign-in is then removed). Invented accounts and passwords only.
  */
-function findChrome(): string | undefined {
-  if (process.env.CC_TEST_CHROME) return process.env.CC_TEST_CHROME;
-  const root = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  if (!root || !fs.existsSync(root)) return undefined;
-  const dir = fs.readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort().at(-1);
-  if (!dir) return undefined;
-  return [`${root}/${dir}/chrome-linux/chrome`, `${root}/${dir}/chrome-win64/chrome.exe`, `${root}/${dir}/chrome-win/chrome.exe`].find((e) => fs.existsSync(e));
-}
-const browser: Browser | undefined = await chromium.launch({ headless: true, executablePath: findChrome() }).catch(() => undefined);
+const browser: Browser | undefined = await launchFixtureChromium({ headless: true }).catch(() => undefined);
 
 const EMAIL = "second@example.test", PASSWORD = "pw-FIXTURE-signin-7777";
 let claude: http.Server, google: http.Server, cBase = "", gBase = "";

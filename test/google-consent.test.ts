@@ -1,8 +1,9 @@
+import { launchFixtureChromium } from "./fixture-browser.mjs";
 // @reqs ACCT-C06
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { chromium, type Browser } from "patchright";
+import { type Browser } from "patchright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { driveConsent, isGoogleHost, loadConsentSpec, type ConsentSpec } from "../src/browser/googleConsent.js";
 
@@ -13,15 +14,7 @@ import { driveConsent, isGoogleHost, loadConsentSpec, type ConsentSpec } from ".
  * Skipped when no Chromium can be launched on this machine.
  */
 /** CC_TEST_CHROME, else the Playwright Chromium under PLAYWRIGHT_BROWSERS_PATH when there is one, else patchright's own default. */
-function findChrome(): string | undefined {
-  if (process.env.CC_TEST_CHROME) return process.env.CC_TEST_CHROME;
-  const root = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  if (!root || !fs.existsSync(root)) return undefined;
-  const dir = fs.readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort().at(-1);
-  if (!dir) return undefined;
-  return [`${root}/${dir}/chrome-linux/chrome`, `${root}/${dir}/chrome-win64/chrome.exe`, `${root}/${dir}/chrome-win/chrome.exe`].find((e) => fs.existsSync(e));
-}
-const browser: Browser | undefined = await chromium.launch({ headless: true, executablePath: findChrome() }).catch(() => undefined);
+const browser: Browser | undefined = await launchFixtureChromium({ headless: true }).catch(() => undefined);
 
 const PASSWORD = "pw-FIXTURE-google-5555";
 let server: http.Server, base = "";

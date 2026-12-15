@@ -1,8 +1,9 @@
+import { launchFixtureChromium } from "./fixture-browser.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { chromium, type Browser, type BrowserContext } from "patchright";
+import { type Browser, type BrowserContext } from "patchright";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { BlockedError, claudeSettingsDriver, loadSettingsSpec, type SettingsSpec } from "../src/adapters/claudeSettings.js";
 import type { AccountDef } from "../src/core/accounts.js";
@@ -14,15 +15,7 @@ import { normalizeText, runSettings } from "../src/core/settings.js";
  * (those selectors stay "unverified" until read-only discovery on the host). Every page also offers Delete, Share and
  * Upgrade controls that report to the server if they are ever clicked. Invented projects and text only.
  */
-function findChrome(): string | undefined {
-  if (process.env.CC_TEST_CHROME) return process.env.CC_TEST_CHROME;
-  const root = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  if (!root || !fs.existsSync(root)) return undefined;
-  const dir = fs.readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort().at(-1);
-  const exe = dir && `${root}/${dir}/chrome-linux/chrome`;
-  return exe && fs.existsSync(exe) ? exe : undefined;
-}
-const browser: Browser | undefined = await chromium.launch({ headless: true, executablePath: findChrome() }).catch(() => undefined);
+const browser: Browser | undefined = await launchFixtureChromium({ headless: true }).catch(() => undefined);
 
 const TEXT = "FIXTURE-INSTR-91b2 you are a test project\nline two of the private fixture text\nline three ends here";
 const FILE = "/fixtures/settings-browser.txt";
