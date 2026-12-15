@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 const fixtureRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const allowed=new Set(['fixture-browser.mjs','fixture-raw-browser.ts',path.join('support','probe-windows-fixture-native-auth.mjs')]);
+const allowed=new Set(['fixture-browser.mjs','fixture-raw-browser.ts']);
 export function scanFixtureLaunches(root=fixtureRoot) {
 const failures=[];
 function walk(dir) {
