@@ -1,6 +1,7 @@
+import { launchFixtureChromium } from "./fixture-browser.mjs";
 import fs from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { chromium, type Browser, type Page } from "patchright";
+import { type Browser, type Page } from "patchright";
 import { dismissInterstitials } from "../src/adapters/grok.js";
 
 // Fixture of the grok.com/connectors UI as seen 2026-10-16: the page itself is a dialog, and a "Meet your Bot" modal on top makes it inert
@@ -15,9 +16,8 @@ ${modal === "none" ? "" : `<div id="m" role="dialog" aria-modal="true"><h2>Meet 
   ${modal === "esc" ? 'addEventListener("keydown", (e) => e.key === "Escape" && close());' : ""}
 </script>`}</body>`;
 
-const CHROME = process.env.CC_TEST_CHROME ?? (fs.existsSync("/opt/pw-browsers") ? fs.readdirSync("/opt/pw-browsers").filter((d) => d.startsWith("chromium-")).map((d) => `/opt/pw-browsers/${d}/chrome-linux/chrome`).find((p) => fs.existsSync(p)) : undefined);
 let browser: Browser;
-beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] }); }, 60000);
+beforeAll(async () => { browser = await launchFixtureChromium({ args: ["--no-sandbox"] }); }, 60000);
 afterAll(async () => { await browser?.close(); });
 
 async function open(modal: "esc" | "button" | "none"): Promise<Page> {

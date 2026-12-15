@@ -1,11 +1,12 @@
 // @reqs REQ-D024
 // Local-only real Chromium fixture for the form observed in issue #135.
-import { chromium, type Browser } from "patchright";
+import type { Browser } from "patchright";
+import { launchFixtureChromium } from "./fixture-browser.mjs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { configureClaudeAuthDropdown } from "../src/adapters/claude-auth-dropdown.js";
 import type { ResolvedConnector } from "../src/adapters/types.js";
 let browser: Browser;
-beforeAll(async()=>{ browser=await chromium.launch({headless:true,executablePath:process.env.CC_TEST_CHROME}); }, 60000);
+beforeAll(async()=>{ browser=await launchFixtureChromium({headless:true}); }, 60000);
 // Browser shutdown on W540 exceeded 10 s under concurrent fixture load; retain a bounded teardown.
 afterAll(async()=>{await browser?.close()}, 30000);
 const html = (missing=false) => '<div role="dialog"><button role="combobox" id="method">Detect when connecting</button><div id="fields"></div><button id="submit">Add</button></div><div id="menu"></div><script>'+

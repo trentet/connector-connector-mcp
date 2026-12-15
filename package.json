@@ -10,7 +10,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run check:hidden-launch && vitest run",
+    "test": "npm run check:hidden-launch && npm run check:fixture-native-auth && vitest run",
+    "check:fixture-native-auth": "node test/support/check-fixture-browser-coverage.mjs",
     "check:hidden-launch": "node scripts/check-hidden-launch.mjs --pinned scripts/check-hidden-launch.sha256 .",
     "start:http": "node dist/server/http.js"
   },
