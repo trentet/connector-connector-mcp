@@ -20,19 +20,25 @@ export function decodeSingleLine(bytes,max=MAX_BYTES) {
 const SYSTEM_PS='C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
 const TRANSFER=String.raw`
 $ErrorActionPreference='Stop'
+$phase='input'
+try {
 $envelope=[Console]::In.ReadToEnd()|ConvertFrom-Json
 if($envelope.sessionId -notmatch '^[a-f0-9]{64}$' -or $envelope.deadlineMs -lt 1 -or $envelope.deadlineMs -gt 15000){throw 'Invalid protected pipe exchange data'}
 $name='helm-cc-fixture-native-auth-'+$envelope.sessionId
 $bytes=[Text.UTF8Encoding]::new($false,$true).GetBytes($envelope.request+[char]10)
 if(!$bytes.Length -or $bytes.Length -gt 16384){throw 'Oversized request'}
+$phase='construct'
 $rights=[IO.Pipes.PipeAccessRights]::ReadWrite
 $pipe=[IO.Pipes.NamedPipeClientStream]::new('.',$name,$rights,[IO.Pipes.PipeOptions]::Asynchronous,[Security.Principal.TokenImpersonationLevel]::Anonymous,[IO.HandleInheritability]::None)
 $ms=[IO.MemoryStream]::new()
 try{
  $deadline=[DateTime]::UtcNow.AddMilliseconds([int]$envelope.deadlineMs)
+ $phase='connect'
  $pipe.Connect([int]$envelope.deadlineMs)
+ $phase='write'
  $w=$pipe.WriteAsync($bytes,0,$bytes.Length)
  if(!$w.Wait([Math]::Max(1,[int]($deadline-[DateTime]::UtcNow).TotalMilliseconds))){throw 'Request deadline'}
+ $phase='read'
  $buf=New-Object byte[] 1024
  while([DateTime]::UtcNow -lt $deadline){
   $r=$pipe.ReadAsync($buf,0,$buf.Length)
@@ -49,7 +55,16 @@ try{
  }
  throw 'Reply expired'
 }finally{$ms.Dispose();$pipe.Dispose()}
+}catch{[Console]::Error.WriteLine('HELM_PIPE_DIAG:'+$phase+':'+$_.Exception.GetType().Name+':'+$_.Exception.HResult);exit 1}
 `;
+// Only a fixed stage, exception type and numeric HRESULT may leave the transport.
+// Request, command lines and raw stderr are never exported.
+export function transportFailureCode(error) {
+ const out=Buffer.isBuffer(error?.stderr)?error.stderr.toString('utf8'):typeof error?.stderr==='string'?error.stderr:'';
+ const matches=Array.from(out.matchAll(/(?:^|\r?\n)HELM_PIPE_DIAG:(input|construct|connect|write|read):([A-Za-z][A-Za-z0-9]{0,63}):(-?\d{1,11})(?=\r?\n|$)/g));
+ if(matches.length===1)return matches[0].slice(1).join(':');
+ return ['ETIMEDOUT','ENOENT','EACCES','EINVAL','ENOBUFS'].includes(error?.code)?error.code:'unclassified';
+}
 export async function requestOverLocalPipe(source,request,now=Date.now()) {
  if(process.platform!=='win32')throw fail('Windows local named pipe required');
  localPipeName(source);
@@ -61,5 +76,5 @@ export async function requestOverLocalPipe(source,request,now=Date.now()) {
  try{
    const stdout=execFileSync(SYSTEM_PS,['-NoProfile','-NonInteractive','-Command',TRANSFER],{input:JSON.stringify({sessionId:source.sessionId,deadlineMs,request:encoded}),encoding:'buffer',stdio:['pipe','pipe','pipe'],windowsHide:true,timeout:deadlineMs,maxBuffer:MAX_BYTES*2});
    return decodeSingleLine(stdout);
- }catch{throw fail('exact local protected observer unavailable or response refused');}
+ }catch(error){throw fail('exact local protected observer unavailable or response refused ('+transportFailureCode(error)+')');}
 }

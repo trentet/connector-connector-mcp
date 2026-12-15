@@ -38,7 +38,7 @@ test('REQ-G003 REQ-G004: ancestor replacement guard accepts ordinary create-only
 import fs from 'node:fs';
 import path from 'node:path';
 import { validateBootstrapMetadata, validateObserverProcessIdentity } from './trust-bootstrap.mjs';
-import { localPipeName, decodeSingleLine } from './local-pipe.mjs';
+import { localPipeName, decodeSingleLine, transportFailureCode } from './local-pipe.mjs';
 import { validateRetainedProof, signFreshObservation as protectedSign } from './trusted-observer-signer.mjs';
 import { assertClientResult, assertExactMeasuredFlags } from './synchronous-preflight.mjs';
 
@@ -104,4 +104,11 @@ test('REQ-G003 REQ-G004: ordinary process metadata must match exact protected si
  const {source}=fresh();const meta={pid:source.observerPid,name:'node.exe',startedAtMs:source.observerStartedAtMs};
  assert.equal(validateObserverProcessIdentity(meta,source),source.observerStartedAtMs);
  for(const bad of [null,{...meta,pid:meta.pid+1},{...meta,name:'other.exe'},{...meta,startedAtMs:null},{...meta,startedAtMs:meta.startedAtMs+1},{...meta,startedAtMs:String(meta.startedAtMs)}])assert.throws(()=>validateObserverProcessIdentity(bad,source),/observer start identity mismatch/);
+});
+
+test('REQ-G003 REQ-G004: bounded transport diagnostic exposes only validated stage/type/status, not request or stderr',()=>{
+ assert.equal(transportFailureCode({stderr:Buffer.from('private text\nHELM_PIPE_DIAG:connect:IOException:-2147024891\r\n')}),'connect:IOException:-2147024891');
+ assert.equal(transportFailureCode({stderr:'HELM_PIPE_DIAG:bogus:IOException:1\nprivate'}),'unclassified');
+ assert.equal(transportFailureCode({stderr:'HELM_PIPE_DIAG:read:Oops:1\nHELM_PIPE_DIAG:write:Oops:1'}),'unclassified');
+ assert.equal(transportFailureCode({code:'ETIMEDOUT'}),'ETIMEDOUT');
 });
