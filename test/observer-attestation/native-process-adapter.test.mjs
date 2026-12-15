@@ -112,3 +112,23 @@ test('TC-G003-PRETRACE-13 in-window stop is never excused even with prior snapsh
 test('TC-G003-PRETRACE-14 job stop is never excused even with prior snapshot',()=>reject(x=>{const v=pretraceBrowser(x);v.row.processId=v.entry.pid=x.jobReadback.rootPid;},/unmatched native stop/));
 test('TC-G003-PRETRACE-15 ETW zero-padded nanosecond representation matches 100ns FILETIME exactly',()=>{const x=input();const v=pretraceBrowser(x);v.row.createTime=v.row.createTime.replace('Z','00Z');assert.equal(privileged(produce(x)),true);});
 test('TC-G003-PRETRACE-16 nonzero sub-100ns ETW fraction rejects instead of rounding',()=>reject(x=>{const v=pretraceBrowser(x);v.row.createTime=v.row.createTime.replace('Z','01Z');},/invalid precise pretrace creation time/));
+// CP08 turn113 actual KPC capture: an isolated browser member's numeric PID
+// was reused by session-0 icacls only after all job identities had exited.
+// Retain the full exact unrelated lifecycle, never count it as a job member.
+function postJobReuse(x){
+ const [a,b]=unrelatedStop(x,'icacls.exe','icacls.exe');
+ const prior=x.native.rows.find(r=>r.eventId==='1'&&r.processId!==x.jobReadback.rootPid);
+ a.processId=b.processId=prior.processId;a.sessionId='0';return {a,b,prior};
+}
+test('TC-G003-PIDREUSE-01 complete exact post-job unrelated reuse retained but not counted',()=>{const x=input();const {a}=postJobReuse(x);const v=normalize({...x,cacheRoot:x.reviewed.cacheRoot});assert.equal(v.job.members.length,x.jobReadback.totalAssigned);assert.equal(v.trace.rows.filter(r=>r.process.processSequence===a.processSequenceNumber).length,2);assert.equal(privileged(produce(x)),true);});
+test('TC-G003-PIDREUSE-02 cache image reuse rejects',()=>reject(x=>postJobReuse(x).a.imageName='C:\\cache\\icacls.exe',/reused native job PID/));
+test('TC-G003-PIDREUSE-03 reuse without exact stop rejects',()=>reject(x=>{postJobReuse(x);x.native.rows.pop();},/reused native job PID/));
+test('TC-G003-PIDREUSE-04 mismatched new stop sequence rejects',()=>reject(x=>postJobReuse(x).b.processSequenceNumber='999888',/altered native stop/));
+test('TC-G003-PIDREUSE-05 same native sequence reused rejects',()=>reject(x=>{const {a,b,prior}=postJobReuse(x);a.processSequenceNumber=b.processSequenceNumber=prior.processSequenceNumber;},/reused native job PID/));
+test('TC-G003-PIDREUSE-06 backdated creation before complete job exit rejects',()=>reject(x=>{const {a,b}=postJobReuse(x);a.createTime=b.createTime=x.native.rows.at(-3).eventAt;},/reused native job PID/));
+test('TC-G003-PIDREUSE-07 ambiguous parent from prior job rejects',()=>reject(x=>postJobReuse(x).a.parentProcessId=x.jobReadback.rootPid,/reused native job PID/));
+test('TC-G003-PIDREUSE-08 exact unrelated active parent permits reuse',()=>{const x=input();const {a,b}=postJobReuse(x);const parent={...a,processId:'8240',processSequenceNumber:'10000999',sessionId:'0'};a.parentProcessId=parent.processId;const stop={...b,processId:parent.processId,processSequenceNumber:parent.processSequenceNumber};x.native.rows.splice(-2,0,parent);x.native.rows.push(stop);assert.equal(privileged(produce(x)),true);});
+test('TC-G003-PIDREUSE-09 overlapping live identity rejects',()=>reject(x=>{const {a,b,prior}=postJobReuse(x);x.native.rows.splice(-2);a.eventAt=a.createTime=b.createTime=prior.eventAt;b.eventAt=b.exitTime=prior.eventAt;x.native.rows.splice(x.native.rows.indexOf(prior)+1,0,a,b);},/invalid native process start/));
+test('TC-G003-PIDREUSE-10 reuse while any original member remains live rejects',()=>reject(x=>{const {a,b}=postJobReuse(x);x.native.rows.splice(-2);const p=x.native.rows.findIndex(r=>r.eventId==='2'&&r.processId===a.processId);const at=x.native.rows[p].eventAt;a.eventAt=a.createTime=b.createTime=at;b.eventAt=b.exitTime=at;x.native.rows.splice(p+1,0,a,b);},/reused native job PID/));
+test('TC-G003-PIDREUSE-11 unrelated reused PID wrong image at exit rejects',()=>reject(x=>postJobReuse(x).b.imageName='chrome.exe',/altered native stop/));
+test('TC-G003-PIDREUSE-12 missing stop for earlier job member still rejects',()=>reject(x=>{const {a}=postJobReuse(x);x.native.rows.splice(x.native.rows.findIndex(r=>r.eventId==='2'&&r.processId===a.processId),1);},/invalid native process start|reused native job PID/));

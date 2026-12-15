@@ -69,8 +69,9 @@ export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baseli
     jobReadback.totalAssigned!==jobReadback.observedPids.length||jobReadback.activeAtEnd!==0||jobReadback.limitTerminated!==0||jobReadback.breakawayAllowed!==false||jobReadback.assignmentVerified!==true)fail('actual job accounting not complete');
  const rootPid=pid(jobReadback.rootPid), jobPids=new Set(jobReadback.observedPids.map(pid));
  if(jobPids.size!==jobReadback.observedPids.length||!jobPids.has(rootPid))fail('duplicate or missing job PID');
- const active=new Map(),all=new Map(),members=new Map(),sessions=new Map(),exited=new Set(),rows=[];
- let last=requestedMs;
+ const active=new Map(),all=new Map(),members=new Map(),sessions=new Map(),exited=new Set(),reusedOutsideJob=new Set(),rows=[];
+ let last=requestedMs,lastJobExitAt=-1;
+ const isMember=p=>p!=null&&members.has(p.pid)&&k(members.get(p.pid))===k(p);
  for(const r of native.rows){
    if(!exact(r,['eventId','eventAt','processId','parentProcessId','createTime','exitTime','processSequenceNumber','imageName','sessionId'])||
       !['1','2'].includes(r.eventId))fail('unexpected native process row');
@@ -83,14 +84,23 @@ export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baseli
       const parentPid=pid(r.parentProcessId),sessionId=pid(r.sessionId),image=resolveNativeImage(r.imageName,native.driveMap);
       if(parentPid===process.pid)fail('self parent');
       const parent=active.get(parentPid)?.process??null;
-      if(jobPids.has(process.pid)){
+      if(jobPids.has(process.pid)&&members.has(process.pid)){
+         // Windows may recycle a numeric PID during the full post-job security
+         // observation. Only after EVERY independently accounted job identity
+         // has exited; no cache image, job ancestry, ambiguous prior parent,
+         // overlapping creation or reused sequence is permitted. The distinct
+         // new identity is retained in the full trace and must itself exit.
+         if(members.size!==jobPids.size||[...members.values()].some(x=>!exited.has(k(x)))||
+            process.createdMs<=lastJobExitAt||process.processSequence===members.get(process.pid).processSequence||
+            isMember(parent)||(!parent&&jobPids.has(parentPid))||within(image,cache))fail('reused native job PID');
+         reusedOutsideJob.add(id);
+      }else if(jobPids.has(process.pid)){
          if(atMs<startedMs||process.createdMs<startedMs)fail('job started before native trace ready');
-         if(members.has(process.pid))fail('reused native job PID');
-         if(process.pid!==rootPid&&(!parent||!jobPids.has(parent.pid)))fail('job child missing observed parent');
-         if(process.pid===rootPid&&parent&&jobPids.has(parent.pid))fail('wrong launcher parent');
+         if(process.pid!==rootPid&&(!parent||!isMember(parent)))fail('job child missing observed parent');
+         if(process.pid===rootPid&&isMember(parent))fail('wrong launcher parent');
          members.set(process.pid,process);sessions.set(process.pid,sessionId);
-      }else if(parent&&jobPids.has(parent.pid))fail('native descendant escaped actual job');
-      if(within(image,cache)&&!jobPids.has(process.pid))fail('unattributed cache process in native trace');
+      }else if(isMember(parent))fail('native descendant escaped actual job');
+      if(within(image,cache)&&!isMember(process))fail('unattributed cache process in native trace');
       const row={kind:'start',atMs,process,parent,path:image};
       active.set(process.pid,row);all.set(id,row);if(atMs>=startedMs)rows.push(row);
       // sessionId is required native data even though the guard's protected identity
@@ -130,13 +140,14 @@ export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baseli
          // Only the already matched exact PID/creation/sequence may use that
          // prefix, never a job member or cache path. Complete ancestry, active
          // accounting, path and all other loss/ordering checks are unchanged.
-         const match=bareImage(name)?(norm(name)===norm(base)||((name.length===15||(name.length===14&&!jobPids.has(process.pid)&&!within(start.path,cache)))&&base.length>name.length&&norm(base).startsWith(norm(name)))):norm(resolveNativeImage(name,native.driveMap))===norm(start.path);
+         const match=bareImage(name)?(norm(name)===norm(base)||((name.length===15||(name.length===14&&!isMember(process)&&!within(start.path,cache)))&&base.length>name.length&&norm(base).startsWith(norm(name)))):norm(resolveNativeImage(name,native.driveMap))===norm(start.path);
          if(!match)fail('altered native stop identity');
       }
-      active.delete(process.pid);exited.add(id);if(atMs>=startedMs)rows.push({kind:'stop',atMs,process,parent:start.parent,path:start.path});
+      active.delete(process.pid);exited.add(id);if(isMember(process))lastJobExitAt=Math.max(lastJobExitAt,atMs);if(atMs>=startedMs)rows.push({kind:'stop',atMs,process,parent:start.parent,path:start.path});
    }
  }
  if(members.size!==jobPids.size||[...members.values()].some(x=>!exited.has(k(x))))fail('job accounting does not match all native start/stop rows');
+ if([...reusedOutsideJob].some(id=>!exited.has(id)))fail('reused native job PID has no exact completed unrelated lifecycle');
  const job={id:jobReadback.id,breakawayAllowed:false,assignmentVerified:true,members:[...members.values()],activeAtEnd:[],totalAssigned:jobReadback.totalAssigned,totalExited:jobReadback.totalAssigned,limitTerminated:0};
  return {trace:{source:'windows-etw-kernel-process-job/v1',startedMs,endedMs,eventsLost:native.eventsLost,buffersLost:native.logBuffersLost+native.realtimeBuffersLost,rows},job,identities:members,sessions};
 }

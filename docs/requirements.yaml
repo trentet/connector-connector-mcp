@@ -220,6 +220,18 @@ requirements:
   - {id: TC-G003-PRETRACE-14, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-14 job stop is never excused even with prior snapshot"}
   - {id: TC-G003-PRETRACE-15, ac: REQ-G003.AC12, kind: positive, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-15 ETW zero-padded nanosecond representation matches 100ns FILETIME exactly"}
   - {id: TC-G003-PRETRACE-16, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PRETRACE-16 nonzero sub-100ns ETW fraction rejects instead of rounding"}
+  - {id: TC-G003-PIDREUSE-01, ac: REQ-G003.AC12, kind: positive, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PIDREUSE-01 complete exact post-job unrelated reuse retained but not counted"}
+  - {id: TC-G003-PIDREUSE-02, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PIDREUSE-02 cache image reuse rejects"}
+  - {id: TC-G003-PIDREUSE-03, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PIDREUSE-03 reuse without exact stop rejects"}
+  - {id: TC-G003-PIDREUSE-04, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PIDREUSE-04 mismatched new stop sequence rejects"}
+  - {id: TC-G003-PIDREUSE-05, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PIDREUSE-05 same native sequence reused rejects"}
+  - {id: TC-G003-PIDREUSE-06, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PIDREUSE-06 backdated creation before complete job exit rejects"}
+  - {id: TC-G003-PIDREUSE-07, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PIDREUSE-07 ambiguous parent from prior job rejects"}
+  - {id: TC-G003-PIDREUSE-08, ac: REQ-G003.AC12, kind: positive, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PIDREUSE-08 exact unrelated active parent permits reuse"}
+  - {id: TC-G003-PIDREUSE-09, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PIDREUSE-09 overlapping live identity rejects"}
+  - {id: TC-G003-PIDREUSE-10, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PIDREUSE-10 reuse while any original member remains live rejects"}
+  - {id: TC-G003-PIDREUSE-11, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PIDREUSE-11 unrelated reused PID wrong image at exit rejects"}
+  - {id: TC-G003-PIDREUSE-12, ac: REQ-G003.AC12, kind: negative, test: "test/observer-attestation/native-process-adapter.test.mjs > TC-G003-PIDREUSE-12 missing stop for earlier job member still rejects"}
   files: [scripts/change-gate.mjs, scripts/status-poster.mjs, scripts/run-req-gate-poster.ps1, scripts/install-req-gate-poster.ps1, test/change-gate.test.ts, test/status-poster.test.ts]
   note: >
     The new files are listed here and are measured by this check's own coverage rule; they are added to gate.code once
