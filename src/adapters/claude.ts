@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "patchright";
+import { configureClaudeAuthDropdown } from "./claude-auth-dropdown.js";
 import { domClick, domFill, sleep } from "../browser/dom.js";
 import { guarded, snapshot } from "../browser/chrome.js";
 import type { AdapterContext, AdapterOutcome, PlatformAdapter, ResolvedConnector } from "./types.js";
@@ -123,14 +124,18 @@ async function doAdd(ctx: AdapterContext, c: ResolvedConnector): Promise<void> {
     const w = page.getByText(rx(a.serverWarningContinue)).first();
     if (await w.count()) { await domClick(w); await sleep(1000); }
   });
-  if (c.def.auth.mode !== "oauth") {
+  let dropdownConfigured = false;
+  await g("verify-auth-method", async () => {
+    dropdownConfigured = await configureClaudeAuthDropdown(page, dialog, c);
+  });
+  if (!dropdownConfigured && c.def.auth.mode !== "oauth") {
     await g("select-no-sign-in", async () => {
       // Default is "Sign in now" (OAuth); a header/URL-token server must use "No sign-in" or nothing gets created.
       await domClick(page.getByRole("radio", { name: rx(a.noSignInRadio) }).or(page.getByText(rx("^" + a.noSignInRadio + "$"))).first());
       await sleep(600);
     });
   }
-  if (c.def.auth.mode === "header" && c.headerValue && c.def.auth.headerName) {
+  if (!dropdownConfigured && c.def.auth.mode === "header" && c.headerValue && c.def.auth.headerName) {
     const headerName = c.def.auth.headerName;
     const headerValue = c.headerValue;
     await g("add-header", async () => {
