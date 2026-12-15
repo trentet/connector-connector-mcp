@@ -93,7 +93,12 @@ export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baseli
       if(k(start.process)!==id||exited.has(id))fail('altered native stop identity');
       if(r.imageName){
          const name=r.imageName.trim(), base=path.win32.basename(start.path);
-         const match=bareImage(name)?(norm(name)===norm(base)||(name.length===15&&norm(base).startsWith(norm(name)))):norm(resolveNativeImage(name,native.driveMap))===norm(start.path);
+         // Real KPC ETW stop ImageName reports 14 characters for some unrelated
+         // long basenames (114 events in the measured 30-minute raw run).
+         // Only the already matched exact PID/creation/sequence may use that
+         // prefix, never a job member or cache path. Complete ancestry, active
+         // accounting, path and all other loss/ordering checks are unchanged.
+         const match=bareImage(name)?(norm(name)===norm(base)||((name.length===15||(name.length===14&&!jobPids.has(process.pid)&&!within(start.path,cache)))&&base.length>name.length&&norm(base).startsWith(norm(name)))):norm(resolveNativeImage(name,native.driveMap))===norm(start.path);
          if(!match)fail('altered native stop identity');
       }
       active.delete(process.pid);exited.add(id);if(atMs>=startedMs)rows.push({kind:'stop',atMs,process,parent:start.parent,path:start.path});

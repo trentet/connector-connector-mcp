@@ -64,3 +64,22 @@ test('REQ-G003 refuses session zero proof',()=>reject(x=>x.observed.sessionId=0,
 test('REQ-G003 refuses any job member on a different session',()=>reject(x=>x.native.rows[2].sessionId='2',/ordinary exact interactive/));
 test('REQ-G003 refuses baseline read after actual launcher creation',()=>reject(x=>x.baselineAt=dt(x.observed.launcherCreatedMs+1),/timestamped cache/));
 test('REQ-G003 refuses stale final cache snapshot',()=>reject(x=>x.finalAt=dt(end-10000),/timestamped cache/));
+
+// Actual CP08 native ETW evidence: six unrelated long basenames truncate to
+// 14 characters. The full start path and creation/sequence identity remain exact.
+function unrelatedStop(x,base,stop){
+ const at=Date.parse(x.native.rows.at(-1).eventAt)+1;
+ const a={eventId:'1',eventAt:dt(at),processId:'7654',parentProcessId:'900',createTime:dt(at),exitTime:'',processSequenceNumber:'10000001',imageName:'C:\\Windows\\System32\\'+base,sessionId:'1'};
+ const b={...a,eventId:'2',eventAt:dt(at+1),parentProcessId:'',exitTime:dt(at+1),imageName:stop,sessionId:''};
+ x.native.rows.push(a,b);return [a,b];
+}
+for(const [base,stop] of [['git-remote-https.exe','git-remote-htt'],['SearchProtocolHost.exe','SearchProtocol'],['SearchFilterHost.exe','SearchFilterHo'],['backgroundTaskHost.exe','backgroundTask'],['RuntimeBroker.exe','RuntimeBroker.'],['NordUpdateService.exe','NordUpdateServ']]){
+ test('REQ-G003 actual native unrelated 14-character stop prefix '+base,()=>{const x=input();unrelatedStop(x,base,stop);assert.equal(privileged(produce(x)),true);});
+}
+test('REQ-G003 refuses unrelated 14-character wrong stop prefix',()=>reject(x=>unrelatedStop(x,'git-remote-https.exe','git-remote-xxx'),/altered native stop/));
+test('REQ-G003 refuses shorter unrelated stop prefix',()=>reject(x=>unrelatedStop(x,'git-remote-https.exe','git-remote-ht'),/altered native stop/));
+test('REQ-G003 refuses 14-character stop prefix with altered native process sequence',()=>reject(x=>{const [,b]=unrelatedStop(x,'git-remote-https.exe','git-remote-htt');b.processSequenceNumber='10000002';},/altered native stop/));
+test('REQ-G003 refuses 14-character stop prefix with altered native creation time',()=>reject(x=>{const [,b]=unrelatedStop(x,'git-remote-https.exe','git-remote-htt');b.createTime=dt(Date.parse(b.createTime)-1);},/altered native stop/));
+test('REQ-G003 refuses 14-character stop prefix within actual job membership',()=>{const x=input();const root=x.native.rows.find(r=>r.eventId==='1'&&r.processId===x.jobReadback.rootPid);root.imageName='C:\\Windows\\System32\\git-remote-https.exe';x.native.rows.find(r=>r.eventId==='2'&&r.processId===root.processId).imageName='git-remote-htt';assert.throws(()=>normalize({...x,cacheRoot:x.reviewed.cacheRoot}),/altered native stop/);});
+test('REQ-G003 rejects unrelated cache process even with observed 14-character stop prefix',()=>reject(x=>{const [a]=unrelatedStop(x,'git-remote-https.exe','git-remote-htt');a.imageName='C:\\cache\\git-remote-https.exe';},/unattributed cache/));
+test('REQ-G003 rejects escaped descendant even with observed 14-character stop prefix',()=>reject(x=>{const [a,b]=unrelatedStop(x,'git-remote-https.exe','git-remote-htt');x.native.rows.splice(-2);const r=x.native.rows[1],at=Date.parse(r.eventAt);a.eventAt=a.createTime=dt(at);a.parentProcessId=x.jobReadback.rootPid;b.eventAt=b.exitTime=dt(at);b.createTime=a.createTime;x.native.rows.splice(1,0,a,b);},/descendant escaped/));
