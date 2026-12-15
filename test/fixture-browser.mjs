@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'patchright';
-import { mergeFixtureArgs, patchrightFixtureState, patchrightLaunchOptions, preflightWindowsFixture, resolveCacheChromium } from './fixture-native-auth.mjs';
+import { mergeFixtureArgs, patchrightFixtureState, patchrightLaunchOptions, fixtureIdentity, resolveCacheChromium } from './fixture-native-auth.mjs';
+import { assertExactMeasuredFlags, routeFixtureNativePreflight } from './observer-attestation/synchronous-preflight.mjs';
 
 function cachePath(root) {
   if (!root || !fs.existsSync(root)) return undefined;
@@ -22,15 +23,16 @@ export function launchFixtureChromium(options = {}) {
   const state = patchrightFixtureState();
   const opts = patchrightLaunchOptions({ ...options, executablePath }, state.defaults);
   // Throw synchronously: existing optional-browser catch/skip cannot swallow this safety refusal.
-  preflightWindowsFixture(executablePath, 'patchright', state);
+  routeFixtureNativePreflight(executablePath, 'patchright', state, opts.args);
   return chromium.launch(opts);
 }
 export function fixtureRawArguments(args) {
   if (process.platform !== 'win32') return args;
   const exe = fixtureBrowserPath('raw');
   if (!exe) throw new Error('Windows raw browser fixture not configured');
-  preflightWindowsFixture(exe, 'raw', patchrightFixtureState());
-  return mergeFixtureArgs(args.split(/\s+/).filter(Boolean)).join(' ');
+  const merged=mergeFixtureArgs(args.split(/\s+/).filter(Boolean));
+  assertExactMeasuredFlags(merged,fixtureIdentity(exe,'raw',patchrightFixtureState()));
+  return merged.join(' ');
 }
 export function checkRawFixtureLaunch() {
   if (process.platform !== 'win32') return;
@@ -38,5 +40,5 @@ export function checkRawFixtureLaunch() {
   if (fs.realpathSync(process.env.CC_CHROME_PATH).toLowerCase() !== exe.toLowerCase()) throw new Error('raw fixture browser executable changed');
   const args = process.env.CC_CHROME_EXTRA_ARGS?.split(/\s+/).filter(Boolean) ?? [];
   if (JSON.stringify(args) !== JSON.stringify(mergeFixtureArgs(args))) throw new Error('raw fixture browser launch flags changed');
-  preflightWindowsFixture(exe, 'raw', patchrightFixtureState());
+  routeFixtureNativePreflight(exe, 'raw', patchrightFixtureState(), args);
 }
