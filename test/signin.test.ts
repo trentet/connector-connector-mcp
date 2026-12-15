@@ -62,15 +62,15 @@ beforeAll(async () => {
   await new Promise<void>((r) => claude.listen(0, "127.0.0.1", r));
   cBase = `http://localhost:${(claude.address() as AddressInfo).port}`;
 });
-afterAll(async () => { claude?.close(); google?.close(); await browser?.close(); });
+afterAll(async () => { claude?.close(); google?.close(); await browser?.close(); }, 30000);
 
 const gspec = (): ConsentSpec => ({ ...loadConsentSpec(), googleHosts: ["127.0.0.1"], limits: { ...loadConsentSpec().limits, settleMs: 60, maxSteps: 12, twoFaGraceMs: 600, sameUrlStreak: 4 } });
 const sspec = (): SignInSpec => ({ ...loadSignInSpec(), url: `${cBase}/login`, accountUrl: `${cBase}/api/account`, timeoutMs: 20_000, settleMs: 100 });
-async function attempt(flow: string): Promise<{ ctx: BrowserContext; run: Promise<Awaited<ReturnType<typeof driveSignIn>>> }> {
+async function attempt(flow: string, maxSteps = 12, timeoutMs = 20_000): Promise<{ ctx: BrowserContext; run: Promise<Awaited<ReturnType<typeof driveSignIn>>> }> {
   const ctx = await browser!.newContext();
   await ctx.addCookies([{ name: "flow", value: flow, url: cBase }]);
   const hasSession = async () => (await ctx.cookies(cBase)).some((c) => c.name === "sessionKey");
-  return { ctx, run: driveSignIn({ context: ctx, credential: { username: EMAIL, password: PASSWORD }, email: EMAIL, hasSession, spec: sspec(), google: gspec() }) };
+  return { ctx, run: driveSignIn({ context: ctx, credential: { username: EMAIL, password: PASSWORD }, email: EMAIL, hasSession, spec: {...sspec(), timeoutMs}, google: {...gspec(),limits:{...gspec().limits,maxSteps}} }) };
 }
 
 describe.skipIf(!browser)("cc browser signin (real Chromium, fake claude.ai and Google)", { timeout: 30_000 }, () => {
@@ -93,6 +93,14 @@ describe.skipIf(!browser)("cc browser signin (real Chromium, fake claude.ai and 
       expect(typed).toEqual({ email: EMAIL, password: PASSWORD });
       expect(r.steps.join("\n")).not.toContain(PASSWORD);
     } finally { await ctx.close(); }
+  });
+  it("TC-C01-01 stops at the real action cap without a session", async () => {
+    const { ctx, run } = await attempt("ok",1);
+    try { await expect(run).rejects.toThrow(/action limit reached/); expect((await ctx.cookies(cBase)).some(c=>c.name==="sessionKey")).toBe(false); } finally { await ctx.close(); }
+  });
+  it("TC-C01-02 delayed callback still respects the original wall-clock deadline", async () => {
+    const { ctx, run } = await attempt("slowcallback",12,700);
+    try { await expect(run).rejects.toThrow(/did not finish within/); expect((await ctx.cookies(cBase)).some(c=>c.name==="sessionKey")).toBe(false); } finally { await ctx.close(); }
   });
   it("already signed in: changes nothing and only confirms", async () => {
     accountEmail = EMAIL;

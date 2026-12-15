@@ -6,7 +6,8 @@ import { configureClaudeAuthDropdown } from "../src/adapters/claude-auth-dropdow
 import type { ResolvedConnector } from "../src/adapters/types.js";
 let browser: Browser;
 beforeAll(async()=>{ browser=await chromium.launch({headless:true,executablePath:process.env.CC_TEST_CHROME}); }, 60000);
-afterAll(async()=>{await browser?.close()});
+// Browser shutdown on W540 exceeded 10 s under concurrent fixture load; retain a bounded teardown.
+afterAll(async()=>{await browser?.close()}, 30000);
 const html = (missing=false) => '<div role="dialog"><button role="combobox" id="method">Detect when connecting</button><div id="fields"></div><button id="submit">Add</button></div><div id="menu"></div><script>'+
 'document.getElementById("submit").setAttribute("data-click-count","0"); document.getElementById("submit").onclick=()=>document.getElementById("submit").setAttribute("data-click-count","1"); const menu=document.getElementById("menu"),method=document.getElementById("method");'+
 'const choices=(names,select)=>{menu.replaceChildren(); for(const name of names){const e=document.createElement("div");e.setAttribute("role","option");e.textContent=name;e.onclick=()=>{menu.replaceChildren();select(name)};menu.appendChild(e)}};'+

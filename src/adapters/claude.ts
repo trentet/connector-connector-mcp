@@ -224,7 +224,7 @@ async function doAdd(ctx: AdapterContext, c: ResolvedConnector): Promise<void> {
       await dialogHeading().waitFor({ timeout: 15000 });
     }
   });
-  const nameField = () => page.getByPlaceholder(rx(a.namePlaceholder)).or(page.getByRole("textbox", { name: rx(a.namePlaceholder) })).first();
+  const nameField = () => page.getByPlaceholder(rx(a.namePlaceholder)).or(page.getByRole("textbox", { name: rx(a.namePlaceholder) }));
   await g("fill-url", () => domFill(page.getByPlaceholder(rx(a.urlPlaceholder)).or(page.getByRole("textbox", { name: rx(a.urlPlaceholder) })).first(), c.url));
   // The name box comes before Continue on the old dialog and after it on the new one; it is filled wherever it shows.
   await g("fill-name", async () => { if (await nameField().count()) await domFill(nameField(), c.name); });

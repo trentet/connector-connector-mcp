@@ -243,6 +243,11 @@ requirements:
     registry entry for cc-signin:<account id>, when there is one, must name that email. After signing in (or finding
     a session) claude.ai's own account endpoint must report exactly that email: another email removes the sign-in
     and refuses (ACCOUNT_MISMATCH); no readable email refuses (ACCOUNT_NOT_AUTHORIZED).
+  acceptance:
+  - {id: ACCT-C01.AC1, text: "Normal OAuth callback observations may wait only inside the existing deadline; actual actions remain capped and a session is not accepted unless the exact identity is confirmed."}
+  test_cases:
+  - {id: TC-C01-01, ac: ACCT-C01.AC1, kind: negative, test: "test/signin.test.ts > TC-C01-01 stops at the real action cap without a session"}
+  - {id: TC-C01-02, ac: ACCT-C01.AC1, kind: negative, test: "test/signin.test.ts > TC-C01-02 delayed callback still respects the original wall-clock deadline"}
   files: [src/core/accounts.ts, src/core/accountChoice.ts, src/cli.ts, src/server/app.ts, src/browser/signin.ts]
   tools: [cc_signin]
   decision: {quote: "actually using the very specific accounts for each platform based off of the specific accounts that are actually going to be used for that run", at: '2026-11-11', source: main chat t119u, from: REQ-U005}
@@ -1402,6 +1407,9 @@ requirements:
   - {id: TC-D024-17, ac: REQ-D024.AC8, kind: positive, test: "test/claude-auth-dropdown.test.ts > TC-D024-17 selects API key, exact x-api-key, verifies both and fills only once"}
   - {id: TC-D024-18, ac: REQ-D024.AC8, kind: negative, test: "test/claude-auth-dropdown.test.ts > TC-D024-18 rejects missing header option without falling back to Bearer"}
   - {id: TC-D024-19, ac: REQ-D024.AC8, kind: negative, test: "test/claude-auth-dropdown.test.ts > TC-D024-19 rejects ambiguous dropdown before filling"}
+  - {id: TC-D024-20, ac: REQ-D024.AC8, kind: negative, test: "test/claude-card-fixture.test.ts > TC-D024-20 refuses an existing exact entry without clicking or overwriting"}
+  - {id: TC-D024-21, ac: REQ-D024.AC8, kind: negative, test: "test/claude-card-fixture.test.ts > TC-D024-21 refuses missing exact name before any authentication or Add"}
+  - {id: TC-D024-22, ac: REQ-D024.AC8, kind: negative, test: "test/claude-card-fixture.test.ts > TC-D024-22 refuses an incorrect readback before any authentication or Add"}
   files: [src/adapters/claude.ts, src/adapters/claude-auth-dropdown.ts, test/claude-auth-dropdown.test.ts, test/claude-auth-dropdown-browser.test.ts, data/selectors/claude.json, docs/SPEC.md, test/claude-plugins-page.test.ts, test/claude-empty-list.test.ts, test/claude-card-fixture.test.ts]
   decision: {quote: "Fix and reinstall (75%)", at: '2026-12-13 05:22:20 UTC', source: "the owner's answer in the gorgaroth23 connectors thread (message cmsg_01XupCEpQPGJgc69otbHrLVL1KUbVTK1bCXhWY6EaatpWy) to: Can I fix how Connector Connector reads the new claude.ai Plugins page and reinstall it?; the new page forms are NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U026}
 - id: REQ-U027
