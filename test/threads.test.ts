@@ -1,3 +1,5 @@
+import { fixtureBrowserPath, fixtureRawArguments } from "./fixture-browser.mjs";
+import { launchFixtureRaw, openFixtureRaw } from "./fixture-raw-browser.js";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -5,10 +7,10 @@ import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { chromium } from "patchright";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { launchChrome, openSession, shutdownChrome, type BrowserSession } from "../src/browser/chrome.js";
+import { shutdownChrome, type BrowserSession } from "../src/browser/chrome.js";
 import { formatReport, loadThreadsSpec, parseRows, runThreads, type ThreadsSpec } from "../src/threads.js";
 
-const CHROME = process.env.CC_TEST_CHROME ?? (fs.existsSync("/opt/pw-browsers") ? fs.readdirSync("/opt/pw-browsers").filter((d) => d.startsWith("chromium-")).map((d) => `/opt/pw-browsers/${d}/chrome-linux/chrome`).find((p) => fs.existsSync(p)) : undefined);
+const CHROME = fixtureBrowserPath("raw");
 const HEADLESS = "--headless=new --no-sandbox --disable-gpu";
 const tmp = (p: string) => fs.mkdtempSync(path.join(os.tmpdir(), p));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -87,15 +89,15 @@ afterEach(async () => { while (opened.length) await opened.pop()!.close().catch(
 /** A master profile that does (or does not) hold a cf_clearance cookie for the fake origin. */
 async function setup(portBase: number, withClearance: boolean) {
   const master = tmp("cc-master-");
-  Object.assign(process.env, { CC_CHROME_PATH: CHROME, CC_BROWSER_MASTER: master, CC_CHROME_EXTRA_ARGS: HEADLESS, CC_LANES_DIR: tmp("cc-lanes-"), CC_MAX_CONCURRENCY: "2", CC_LANE_PORT_BASE: String(portBase), CC_ADMIT: "off", CC_SELECTORS_DIR: path.resolve("data", "selectors") });
-  const l = await launchChrome(master, portBase + 50);
+  Object.assign(process.env, { CC_CHROME_PATH: CHROME, CC_BROWSER_MASTER: master, CC_CHROME_EXTRA_ARGS: fixtureRawArguments(HEADLESS), CC_LANES_DIR: tmp("cc-lanes-"), CC_MAX_CONCURRENCY: "2", CC_LANE_PORT_BASE: String(portBase), CC_ADMIT: "off", CC_SELECTORS_DIR: path.resolve("data", "selectors") });
+  const l = await launchFixtureRaw(master, portBase + 50);
   const b = await chromium.connectOverCDP(`http://127.0.0.1:${portBase + 50}`);
   const ctx = b.contexts()[0];
   await ctx.addCookies([{ name: "other", value: "x", url: origin, expires: Math.floor(Date.now() / 1000) + 86400 }, ...(withClearance ? [{ name: "cf_clearance", value: "secret-clearance-value", url: origin, expires: Math.floor(Date.now() / 1000) + 86400 }] : [])]);
   await shutdownChrome(b, l.child, l.exited);
 }
 const specFor = (p: string): ThreadsSpec => ({ ...real, url: origin + p, hosts: ["127.0.0.1"], cloudflare: { ...real.cloudflare, hosts: ["127.0.0.1"] }, timeouts: { rowsMs: 4000, listStableChecks: 2 }, showMore: { ...real.showMore, maxClicks: 4, growWaitMs: 3000 } });
-const open = async () => { const s = await openSession({ artifactsDir: tmp("cc-art-") }); opened.push(s); return s; };
+const open = async () => { const s = await openFixtureRaw({ artifactsDir: tmp("cc-art-") }); opened.push(s); return s; };
 
 describe("cc threads names the account it read (issue #81)", () => {
   it("the report carries the account id and the text says it; without one nothing is added", async () => {

@@ -1,10 +1,12 @@
+import { fixtureBrowserPath, fixtureRawArguments } from "./fixture-browser.mjs";
+import { launchFixtureRaw, openFixtureRaw } from "./fixture-raw-browser.js";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { launchChrome, openSession as realOpen, shutdownChrome, type BrowserSession } from "../src/browser/chrome.js";
+import { shutdownChrome, type BrowserSession } from "../src/browser/chrome.js";
 import { acquireLane, portInUse } from "../src/browser/lanes.js";
 import { loadRegistry } from "../src/core/registry.js";
 import { run } from "../src/core/runner.js";
@@ -13,7 +15,7 @@ import { registryFixture } from "./fixtures.js";
 import { chromium } from "patchright";
 import { signedInAsMain } from "./fixtures.js";
 
-const CHROME = process.env.CC_TEST_CHROME ?? (fs.existsSync("/opt/pw-browsers") ? fs.readdirSync("/opt/pw-browsers").filter((d) => d.startsWith("chromium-")).map((d) => `/opt/pw-browsers/${d}/chrome-linux/chrome`).find((p) => fs.existsSync(p)) : undefined);
+const CHROME = fixtureBrowserPath("raw");
 const HEADLESS = "--headless=new --no-sandbox --disable-gpu";
 const tmp = (p: string) => fs.mkdtempSync(path.join(os.tmpdir(), p));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -35,7 +37,7 @@ afterAll(async () => { await new Promise((r) => site.close(r)); });
 
 // Every session a test opens is closed afterwards even when an assertion throws, so a failure never leaves a Chrome behind.
 const opened: BrowserSession[] = [];
-const openSession = async () => { const s = await realOpen(); opened.push(s); return s; };
+const openSession = async () => { const s = await openFixtureRaw(); opened.push(s); return s; };
 const envKeys = ["CC_CHROME_PATH", "CC_BROWSER_MASTER", "CC_CHROME_EXTRA_ARGS", "CC_LANES_DIR", "CC_MAX_CONCURRENCY", "CC_LANE_PORT_BASE", "CC_SELECTORS_DIR", "CC_LANE_WAIT_MS", "CC_ADMIT"];
 afterEach(async () => { while (opened.length) await opened.pop()!.close().catch(() => {}); for (const k of envKeys) delete process.env[k]; });
 
@@ -46,9 +48,9 @@ async function setup(portBase: number, max = 3) {
   lanesDir = tmp("cc-lanes-");
   fs.writeFileSync(path.join(selectors, "testplat.json"), JSON.stringify({ auth: { cookie: "authcookie", refresh: ["authcookie"], hosts: [host], ssoHosts: [] } }));
   fs.writeFileSync(path.join(selectors, "testplat2.json"), JSON.stringify({ auth: { cookie: "authcookie2", refresh: ["authcookie2"], hosts: ["localhost"], ssoHosts: [] } }));
-  Object.assign(process.env, { CC_CHROME_PATH: CHROME, CC_BROWSER_MASTER: master, CC_CHROME_EXTRA_ARGS: HEADLESS, CC_LANES_DIR: lanesDir, CC_MAX_CONCURRENCY: String(max), CC_LANE_PORT_BASE: String(portBase), CC_SELECTORS_DIR: selectors, CC_ADMIT: "off" /* these tests are about isolation, not politeness (see politeness.test.ts) */ });
+  Object.assign(process.env, { CC_CHROME_PATH: CHROME, CC_BROWSER_MASTER: master, CC_CHROME_EXTRA_ARGS: fixtureRawArguments(HEADLESS), CC_LANES_DIR: lanesDir, CC_MAX_CONCURRENCY: String(max), CC_LANE_PORT_BASE: String(portBase), CC_SELECTORS_DIR: selectors, CC_ADMIT: "off" /* these tests are about isolation, not politeness (see politeness.test.ts) */ });
   const seedPort = portBase + 50;
-  const l = await launchChrome(master, seedPort);
+  const l = await launchFixtureRaw(master, seedPort);
   const b = await chromium.connectOverCDP(`http://127.0.0.1:${seedPort}`);
   await b.contexts()[0].addCookies([{ name: "authcookie", value: "master-v0", url: origin, expires: Math.floor(Date.now() / 1000) + 86400 }]);
   await shutdownChrome(b, l.child, l.exited);
@@ -128,7 +130,7 @@ describe.skipIf(!CHROME)("one Chrome process per run (real Chromium)", () => {
     await setup(9530, 3);
     const originLocalhost = origin.replace("127.0.0.1", "localhost");
     // master also needs a platform-2 cookie so the clone starts signed in to both
-    const l = await launchChrome(master, 9580);
+    const l = await launchFixtureRaw(master, 9580);
     const mb = await chromium.connectOverCDP("http://127.0.0.1:9580");
     await mb.contexts()[0].addCookies([{ name: "authcookie2", value: "master2-v0", url: originLocalhost, expires: Math.floor(Date.now() / 1000) + 86400 }]);
     await shutdownChrome(mb, l.child, l.exited);
@@ -175,9 +177,9 @@ describe.skipIf(!CHROME)("one Chrome process per run (real Chromium)", () => {
     expect(fs.readdirSync(lanesDir).filter((f) => f.endsWith(".lock"))).toEqual([]);
   }, 180000);
 
-  it("refuses a master that a running Chrome has open (copying a live profile is unreliable)", async () => {
+  it("TC-D022-13 refuses a master that a running Chrome has open (copying a live profile is unreliable)", async () => {
     await setup(9500, 1);
-    const l = await launchChrome(master, 9510);
+    const l = await launchFixtureRaw(master, 9510);
     try { await expect(openSession()).rejects.toThrow(/in use by a running Chrome|COLD master/); } finally { await shutdownChrome(undefined, l.child, l.exited); }
     expect(fs.readdirSync(lanesDir).filter((f) => f.endsWith(".lock"))).toEqual([]); // a refused run does not leak its lane
   }, 60000);

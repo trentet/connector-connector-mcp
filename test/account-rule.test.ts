@@ -1,3 +1,4 @@
+import { launchFixtureChromium } from "./fixture-browser.mjs";
 // @reqs REQ-D020 ACCT-001 ACCT-002 ACCT-003 ACCT-C01 ACCT-C02 ACCT-C03 ACCT-C04 ACCT-C05 ACCT-C06 ACCT-C07 ACCT-C10 ACCT-C11 ACCT-C12 ACCT-C13 ACCT-C14 REQ-D002
 import fs from "node:fs";
 import http from "node:http";
@@ -5,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { chromium, type Browser } from "patchright";
+import { type Browser } from "patchright";
 import { afterAll, describe, expect, it } from "vitest";
 import { LOGIN_PROVIDERS, pickAccount, validateAccounts, type Accounts } from "../src/core/accounts.js";
 import { AccountMismatchError, AccountNotAuthorizedError, registryIdentity, assertLoginAccount, assertSameAccount, assertSameIdentity, assertSignInAccount, entryMatchesService, resolveVaultLoginMethod, signInService } from "../src/core/accountChoice.js";
@@ -347,15 +348,7 @@ describe("ACCT-C04 registry entries are verified against vault-mcp's key", () =>
   });
 });
 
-function findChrome(): string | undefined {
-  if (process.env.CC_TEST_CHROME) return process.env.CC_TEST_CHROME;
-  const root = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  if (!root || !fs.existsSync(root)) return undefined;
-  const dir = fs.readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort().at(-1);
-  if (!dir) return undefined;
-  return ["chrome-win64", "chrome-win"].map((d) => path.join(root, dir, d, "chrome.exe")).find((exe) => fs.existsSync(exe));
-}
-const browser: Browser | undefined = await chromium.launch({ headless: true, executablePath: findChrome() }).catch(() => undefined);
+const browser: Browser | undefined = await launchFixtureChromium({ headless: true }).catch(() => undefined);
 afterAll(async () => { await browser?.close(); }, 30_000); // closing Chromium can take >10s while the full suite loads the host
 
 describe.skipIf(!browser)("ACCT-C03 the Google account chooser: only our own tile, never the first one (real Chromium)", { timeout: 30_000 }, () => {

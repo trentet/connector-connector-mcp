@@ -55,7 +55,7 @@ describe("REQ-D024 actual card extraction on a local DOM fixture",()=>{
  });
 });
 
-type Opt={duplicate?:boolean;old?:boolean;fallback?:boolean;warning?:boolean;initiallyAdded?:boolean;badDetail?:boolean};
+type Opt={duplicate?:boolean;old?:boolean;fallback?:boolean;warning?:boolean;initiallyAdded?:boolean;badDetail?:boolean;missingName?:boolean;wrongNameReadback?:boolean};
 function dialogFixture(opt:Opt={}){
  let stage="list",href="https://claude.ai/plugins/yours",selected=false,extra=false,header=false,name="",url="",hn="",hv="",added=opt.initiallyAdded??false,opened=false;
  const clicks:string[]=[],fills:Record<string,string>={};
@@ -70,7 +70,7 @@ function dialogFixture(opt:Opt={}){
   switch(id){
    case "heading":return ["step1","step2"].includes(stage);
    case "url":case "continue":return stage==="step1";
-   case "name":return (!!opt.old&&stage==="step1")||stage==="step2";
+   case "name":return !opt.missingName&&((!!opt.old&&stage==="step1")||stage==="step2");
    case "warning":return stage==="step2"&&!!opt.warning&&!clicks.includes(id);
    case "signin":return stage==="step2"&&!opt.old&&!opened;
    case "no-signin":return stage==="step2"&&(!!opt.old||opened);
@@ -136,11 +136,12 @@ function dialogFixture(opt:Opt={}){
   or(b:L){return new L([...new Set([...this.ids,...b.ids])])}
   async count(){return this.ids.some(visible)?1:0}
   async click(){click(this.id())}
-  async fill(v:string){const id=this.id();if(!visible(id))throw Error("fill missing "+id);fills[id]=v;if(id==="name")name=v;if(id==="url")url=v;if(id==="header-value")hv=v}
+  async fill(v:string){const id=this.id();if(!visible(id))throw Error("fill missing "+id);fills[id]=v;if(id==="name")name=opt.wrongNameReadback?"wrong fixture":v;if(id==="url")url=v;if(id==="header-value")hv=v}
   async inputValue(){return name}
   async pressSequentially(v:string){if(this.id()!=="header-name")throw Error("wrong header field");hn=v}
   async waitFor(){if(!visible(this.id()))throw Error("fixture not visible")}
   async innerText(){return this.id()==="dialog"?"Remove New fixture?":body().innerText}
+  locator(_q:string){return new L(["missing"])}
   getByRole(r:string,o:any={}){return new L([choose(r,o.name,this.id())])}
  }
  const p:any=localPage(body);
@@ -171,6 +172,18 @@ describe("REQ-D024 add and readback against local fixture controls",()=>{
   const f=dialogFixture({fallback:true,old:true}),r=await claudeAdapter().add(f.ctx,fixture,"skip");
   expect(r.status).toBe("ok");expect(f.clicks.slice(0,3)).toEqual(["open-add","open-menu-item","continue"]);
   expect(f.fills.name).toBe(fixture.name);
+ });
+ it("TC-D024-20 refuses an existing exact entry without clicking or overwriting",async()=>{
+  const f=dialogFixture({initiallyAdded:true}),r=await claudeAdapter().add(f.ctx,fixture,"fail");
+  expect(r.status).toBe("error");expect(r.detail).toContain("already registered");expect(f.clicks).toEqual([]);expect(f.state().added).toBe(true);
+ });
+ it("TC-D024-21 refuses missing exact name before any authentication or Add",async()=>{
+  const f=dialogFixture({missingName:true});await expect(claudeAdapter().add(f.ctx,fixture,"fail")).rejects.toThrow(/Unverified connector name/);
+  expect(f.clicks).toEqual(["continue"]);expect(f.state().added).toBe(false);
+ });
+ it("TC-D024-22 refuses an incorrect readback before any authentication or Add",async()=>{
+  const f=dialogFixture({wrongNameReadback:true});await expect(claudeAdapter().add(f.ctx,fixture,"fail")).rejects.toThrow(/Unverified connector name/);
+  expect(f.clicks).toEqual(["continue"]);expect(f.state().added).toBe(false);
  });
  it("TC-D024-16 removes only the explicitly selected local fixture, and reads absence back",async()=>{
   const f=dialogFixture({initiallyAdded:true}),r=await claudeAdapter().remove(f.ctx,fixture);

@@ -1,6 +1,9 @@
 import os from "node:os";
 import path from "node:path";
 import { defineConfig } from "vitest/config";
+import { assertGuardedFixtures } from "./test/support/check-fixture-browser-coverage.mjs";
+// The pinned requirement poster invokes Vitest directly. Verify fixture launch coverage before collection, not only npm test.
+assertGuardedFixtures();
 
 // ACCT-C11: the default account-registry source reads bw serve / vault-mcp; tests must never read the live vault.
 export default defineConfig({

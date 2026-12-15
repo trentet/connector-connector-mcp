@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "patchright";
+import { configureClaudeAuthDropdown } from "./claude-auth-dropdown.js";
 import { domClick, domFill, sleep } from "../browser/dom.js";
 import { guarded, snapshot } from "../browser/chrome.js";
 import type { AdapterContext, AdapterOutcome, PlatformAdapter, ResolvedConnector } from "./types.js";
@@ -223,7 +224,7 @@ async function doAdd(ctx: AdapterContext, c: ResolvedConnector): Promise<void> {
       await dialogHeading().waitFor({ timeout: 15000 });
     }
   });
-  const nameField = () => page.getByPlaceholder(rx(a.namePlaceholder)).or(page.getByRole("textbox", { name: rx(a.namePlaceholder) })).first();
+  const nameField = () => page.getByPlaceholder(rx(a.namePlaceholder)).or(page.getByRole("textbox", { name: rx(a.namePlaceholder) }));
   await g("fill-url", () => domFill(page.getByPlaceholder(rx(a.urlPlaceholder)).or(page.getByRole("textbox", { name: rx(a.urlPlaceholder) })).first(), c.url));
   // The name box comes before Continue on the old dialog and after it on the new one; it is filled wherever it shows.
   await g("fill-name", async () => { if (await nameField().count()) await domFill(nameField(), c.name); });
@@ -242,9 +243,15 @@ async function doAdd(ctx: AdapterContext, c: ResolvedConnector): Promise<void> {
     if (await w.count()) { await domClick(w); await sleep(1000); }
   });
   await g("check-name", async () => {
-    if (await nameField().count() && (await nameField().inputValue().catch(() => c.name)) !== c.name) await domFill(nameField(), c.name);
+    if (await nameField().count() !== 1) throw new Error("Unverified connector name; registration stopped");
+    if (await nameField().inputValue() !== c.name) await domFill(nameField(), c.name);
+    if (await nameField().inputValue() !== c.name) throw new Error("Unverified connector name; registration stopped");
   });
-  if (c.def.auth.mode !== "oauth") {
+  let dropdownConfigured = false;
+  await g("verify-auth-method", async () => {
+    dropdownConfigured = await configureClaudeAuthDropdown(page, page.getByRole("dialog").last(), c);
+  });
+  if (!dropdownConfigured && c.def.auth.mode !== "oauth") {
     await g("select-no-sign-in", async () => {
       // Default is "Sign in now" (OAuth); a header/URL-token server must use "No sign-in" or nothing gets created.
       const choice = () => page.getByRole("radio", { name: rx(a.noSignInRadio) }).or(page.getByRole("option", { name: rx(a.noSignInRadio) })).or(page.getByText(rx("^" + a.noSignInRadio + "$"))).first();
@@ -257,7 +264,7 @@ async function doAdd(ctx: AdapterContext, c: ResolvedConnector): Promise<void> {
       await sleep(600);
     });
   }
-  if (c.def.auth.mode === "header" && c.headerValue && c.def.auth.headerName) {
+  if (!dropdownConfigured && c.def.auth.mode === "header" && c.headerValue && c.def.auth.headerName) {
     const headerName = c.def.auth.headerName;
     const headerValue = c.headerValue;
     await g("add-header", async () => {
