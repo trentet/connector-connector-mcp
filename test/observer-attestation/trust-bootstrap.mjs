@@ -51,6 +51,13 @@ export function validateBootstrapMetadata(meta) {
   for(const a of meta.artifacts)assertProtectedArtifactTrust(a,meta.sid);
   return {host:meta.host,identity:meta.identity,sid:meta.sid,sourcePath:source,proofPaths};
 }
+// Win32_Process creation metadata is readable for the ordinary filtered token;
+// Get-Process.StartTime is null for the protected observer on the actual host.
+// Exact PID/creation instant is still required; no access or ACL change.
+export function validateObserverProcessIdentity(meta,source) {
+  if(!meta||meta.pid!==source?.observerPid||typeof meta.name!=='string'||meta.name.toLowerCase()!=='node.exe'||!Number.isSafeInteger(meta.startedAtMs)||meta.startedAtMs!==source?.observerStartedAtMs)fail('observer start identity mismatch');
+  return meta.startedAtMs;
+}
 export function readActualObserverSource() {
   const identity=validateBootstrapMetadata(inspectWindowsArtifactTrust());
   const p=identity.sourcePath;
@@ -67,9 +74,9 @@ export function readActualObserverSource() {
   if(after.sid!==identity.sid||canonical(after.sourcePath)!==canonical(p))fail('protected source trust changed');
   const pid=source?.observerPid;
   if(!Number.isSafeInteger(pid)||pid<=0)fail('invalid protected observer process identifier');
-  let start;
-  const cmd=`$ErrorActionPreference='Stop'; (Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')`;
-  try{start=Date.parse(execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',cmd],{encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','pipe'],timeout:5000}).trim());}catch{fail('bounded observer unavailable');}
-  if(!Number.isFinite(start)||start!==source.observerStartedAtMs)fail('observer start identity mismatch');
+  let processMetadata;
+  const cmd=`$ErrorActionPreference='Stop'; $p=@(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}' -ErrorAction Stop); if($p.Count -ne 1 -or !$p[0].CreationDate){throw 'Exact process creation metadata unavailable'}; [pscustomobject]@{pid=[int]$p[0].ProcessId;name=$p[0].Name;startedAtMs=[DateTimeOffset]::new($p[0].CreationDate.ToUniversalTime()).ToUnixTimeMilliseconds()}|ConvertTo-Json -Compress`;
+  try{processMetadata=JSON.parse(execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',cmd],{encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','pipe'],timeout:5000}).trim());}catch{fail('bounded observer unavailable');}
+  const start=validateObserverProcessIdentity(processMetadata,source);
   return {source,identity,verifiedObserverPid:pid,verifiedObserverStartedAtMs:start};
 }

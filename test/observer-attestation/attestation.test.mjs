@@ -37,7 +37,7 @@ test('REQ-G003 REQ-G004: ancestor replacement guard accepts ordinary create-only
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { validateBootstrapMetadata } from './trust-bootstrap.mjs';
+import { validateBootstrapMetadata, validateObserverProcessIdentity } from './trust-bootstrap.mjs';
 import { localPipeName, decodeSingleLine } from './local-pipe.mjs';
 import { validateRetainedProof, signFreshObservation as protectedSign } from './trusted-observer-signer.mjs';
 import { assertClientResult, assertExactMeasuredFlags } from './synchronous-preflight.mjs';
@@ -97,4 +97,11 @@ test('TC-G003-FIXTURE-04 REQ-G003 REQ-G004: exact synchronous guard refuses qual
  const r={ok:true,qualificationOnly:false,mode:e.mode,browserSha256:e.browserSha256,coreSha256:e.coreSha256,flagsSha256:featureFlagDigest(e.flags),executablePath:e.executablePath,head:HEAD,observerSession:'c'.repeat(64),lastFailureRecord:1200,sampledAtMs:BASE};
  assert.equal(assertClientResult(r,e),true);
  for(const patch of [{ok:false},{qualificationOnly:true},{mode:'patchright'},{browserSha256:'c'.repeat(64)},{coreSha256:'c'.repeat(64)},{flagsSha256:'c'.repeat(64)},{head:'invalid'},{observerSession:'invalid'},{executablePath:'C:\\untrusted.exe'}])assert.throws(()=>assertClientResult({...r,...patch},e),/differs/);
+});
+
+// Actual ordinary Limited token can read CIM creation time but not elevated StartTime.
+test('REQ-G003 REQ-G004: ordinary process metadata must match exact protected signer PID and creation instant',()=>{
+ const {source}=fresh();const meta={pid:source.observerPid,name:'node.exe',startedAtMs:source.observerStartedAtMs};
+ assert.equal(validateObserverProcessIdentity(meta,source),source.observerStartedAtMs);
+ for(const bad of [null,{...meta,pid:meta.pid+1},{...meta,name:'other.exe'},{...meta,startedAtMs:null},{...meta,startedAtMs:meta.startedAtMs+1},{...meta,startedAtMs:String(meta.startedAtMs)}])assert.throws(()=>validateObserverProcessIdentity(bad,source),/observer start identity mismatch/);
 });
