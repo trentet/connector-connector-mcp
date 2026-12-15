@@ -38,7 +38,7 @@ test('REQ-G003 REQ-G004: ancestor replacement guard accepts ordinary create-only
 import fs from 'node:fs';
 import path from 'node:path';
 import { validateBootstrapMetadata, validateObserverProcessIdentity } from './trust-bootstrap.mjs';
-import { localPipeName, decodeSingleLine, transportFailureCode } from './local-pipe.mjs';
+import { localPipeName, decodeSingleLine, transportFailureCode, pipeExchangeOptions } from './local-pipe.mjs';
 import { validateRetainedProof, signFreshObservation as protectedSign } from './trusted-observer-signer.mjs';
 import { assertClientResult, assertExactMeasuredFlags } from './synchronous-preflight.mjs';
 
@@ -111,4 +111,9 @@ test('REQ-G003 REQ-G004: bounded transport diagnostic exposes only validated sta
  assert.equal(transportFailureCode({stderr:'HELM_PIPE_DIAG:bogus:IOException:1\nprivate'}),'unclassified');
  assert.equal(transportFailureCode({stderr:'HELM_PIPE_DIAG:read:Oops:1\nHELM_PIPE_DIAG:write:Oops:1'}),'unclassified');
  assert.equal(transportFailureCode({code:'ETIMEDOUT'}),'ETIMEDOUT');
+});
+
+test('REQ-G003 REQ-G004: native transport passes explicit UTF-8 bytes with default binary output, not pseudo-encoding',()=>{
+ const payload={sessionId:'a'.repeat(64),deadlineMs:3000,request:'{"test":true}'};
+ const opt=pipeExchangeOptions(payload,3000);assert.ok(Buffer.isBuffer(opt.input));assert.deepEqual(JSON.parse(opt.input.toString('utf8')),payload);assert.equal(opt.encoding,undefined);assert.equal(opt.timeout,3000);assert.equal(transportFailureCode({code:'ERR_UNKNOWN_ENCODING'}),'ERR_UNKNOWN_ENCODING');
 });

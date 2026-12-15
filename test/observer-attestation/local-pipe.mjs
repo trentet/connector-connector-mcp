@@ -63,7 +63,12 @@ export function transportFailureCode(error) {
  const out=Buffer.isBuffer(error?.stderr)?error.stderr.toString('utf8'):typeof error?.stderr==='string'?error.stderr:'';
  const matches=Array.from(out.matchAll(/(?:^|\r?\n)HELM_PIPE_DIAG:(input|construct|connect|write|read):([A-Za-z][A-Za-z0-9]{0,63}):(-?\d{1,11})(?=\r?\n|$)/g));
  if(matches.length===1)return matches[0].slice(1).join(':');
- return ['ETIMEDOUT','ENOENT','EACCES','EINVAL','ENOBUFS'].includes(error?.code)?error.code:'unclassified';
+ return ['ETIMEDOUT','ENOENT','EACCES','EINVAL','ENOBUFS','ERR_UNKNOWN_ENCODING'].includes(error?.code)?error.code:'unclassified';
+}
+// Node 24 Windows rejects the pseudo-encoding 'buffer' for string stdin.
+// Explicit UTF-8 bytes and omitted encoding work without text transformation.
+export function pipeExchangeOptions(payload,deadlineMs) {
+ return {input:Buffer.from(JSON.stringify(payload),'utf8'),stdio:['pipe','pipe','pipe'],windowsHide:true,timeout:deadlineMs,maxBuffer:MAX_BYTES*2};
 }
 export async function requestOverLocalPipe(source,request,now=Date.now()) {
  if(process.platform!=='win32')throw fail('Windows local named pipe required');
@@ -74,7 +79,7 @@ export async function requestOverLocalPipe(source,request,now=Date.now()) {
  // Exact request through stdin (not command line), no path or script supplied
  // by caller, no credential, no impersonation, no write to protected source.
  try{
-   const stdout=execFileSync(SYSTEM_PS,['-NoProfile','-NonInteractive','-Command',TRANSFER],{input:JSON.stringify({sessionId:source.sessionId,deadlineMs,request:encoded}),encoding:'buffer',stdio:['pipe','pipe','pipe'],windowsHide:true,timeout:deadlineMs,maxBuffer:MAX_BYTES*2});
+   const stdout=execFileSync(SYSTEM_PS,['-NoProfile','-NonInteractive','-Command',TRANSFER],pipeExchangeOptions({sessionId:source.sessionId,deadlineMs,request:encoded},deadlineMs));
    return decodeSingleLine(stdout);
  }catch(error){throw fail('exact local protected observer unavailable or response refused ('+transportFailureCode(error)+')');}
 }
