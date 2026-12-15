@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import {test} from 'vitest';
+import {normalizeNativeProcessTrace as normalize,produceObservedNativeEvidence as produce,resolveNativeImage} from './native-process-adapter.mjs';
+import {validateProcessEvidenceV2 as privileged} from './trusted-observer-signer.mjs';
+import {syntheticV2} from './synthetic-process-evidence-v2.mjs';
+const end=Date.parse('2026-12-15T10:00:00Z');
+const map=[{native:'\\Device\\HarddiskVolume4',drive:'C:'}];
+const dt=x=>new Date(x).toISOString();
+const dev=x=>x.replace(/^C:/i,map[0].native);
+function input(mode='patchright'){
+ const sample={identity:'KPC\\KnottyAI',at:dt(end),securityRecord:100,lastFailureRecord:4,lastFailureAt:dt(end-7200000),windowMinutes:30};
+ const p=syntheticV2({mode,flags:'--disable-features=A',executablePath:'C:\\cache\\chrome.exe',before:{...sample,securityRecord:90},after:sample});
+ const {processEvidence:t,...proof}=p,l=t.launcher;
+ return {proof,reviewed:{mode,cacheRoot:'C:\\cache',launcherPath:l.path,launcherSha256:l.sha256,launcherArgvSha256:l.argvSha256,profilePath:l.profilePath,marker:l.marker},
+ observed:{mode,identity:sample.identity,sessionId:1,admin:false,launcherPid:String(l.process.pid),launcherCreatedMs:l.process.createdMs,launcherPath:l.path,launcherSha256:l.sha256,launcherArgvSha256:l.argvSha256,browserPid:String(t.root.pid),browserCreatedMs:t.root.createdMs,browserPath:proof.executablePath,browserFlags:proof.flags,profilePath:l.profilePath,marker:l.marker,browserProcessCount:1},
+ native:{source:'Microsoft-Windows-Kernel-Process/22FB2CD6-0E7B-422B-A0C7-2FAD1FD0E716',requestedAt:dt(t.startedMs),startedAt:dt(t.startedMs),endedAt:dt(t.endedMs),eventsLost:0,logBuffersLost:0,realtimeBuffersLost:0,buffersWritten:13,driveMap:structuredClone(map),rows:t.events.map(e=>({eventId:e.kind==='start'?'1':'2',eventAt:dt(e.atMs),processId:String(e.process.pid),parentProcessId:e.kind==='start'?String(e.parent?.pid??900):'',createTime:dt(e.process.createdMs),exitTime:e.kind==='stop'?dt(e.atMs):'',processSequenceNumber:e.process.processSequence,imageName:e.kind==='start'?dev(e.path):'',sessionId:e.kind==='start'?'1':''}))},
+ jobReadback:{id:t.job.id,rootPid:String(l.process.pid),observedPids:t.job.members.map(x=>String(x.pid)),totalAssigned:t.job.totalAssigned,activeAtEnd:0,limitTerminated:0,breakawayAllowed:false,assignmentVerified:true},
+ baselineCache:t.baselineCache,baselineAt:t.nativeSamples.length?dt(t.nativeSamples[0].atMs):'',finalCache:t.finalCache,finalAt:dt(t.nativeSamples.at(-1).atMs),nativeSamples:t.nativeSamples};
+}
+const reject=(change,why)=>{const x=input();change(x);assert.throws(()=>produce(x),why);};
+test('REQ-G003 native device mapping preserves exact actual C: path',()=>assert.equal(resolveNativeImage('\\Device\\HarddiskVolume4\\cache\\chrome.exe',map),'C:\\cache\\chrome.exe'));
+test('REQ-G003 native NT DOS prefix maps exact path',()=>assert.equal(resolveNativeImage('\\??\\C:\\cache\\chrome.exe',map),'C:\\cache\\chrome.exe'));
+test('REQ-G003 native device mapping rejects unknown volume',()=>assert.throws(()=>resolveNativeImage('\\Device\\HarddiskVolume9\\cache\\chrome.exe',map),/missing or ambiguous/));
+test('REQ-G003 native path rejects traversal',()=>assert.throws(()=>resolveNativeImage('C:\\cache\\..\\chrome.exe',map),/noncanonical/));
+test('REQ-G003 normalizes observed mode-specific ETW and actual accounting into both verifiers',()=>assert.equal(privileged(produce(input())),true));
+test('REQ-G003 normalizes actual raw mode contract into both verifiers',()=>assert.equal(privileged(produce(input('raw'))),true));
+test('REQ-G003 handles actual tracerpt timestamp formats and hexadecimal PID',()=>{const x=input();const row=x.native.rows[0];row.eventAt=row.eventAt.replace('Z','0000Z');row.createTime=row.createTime.replace('Z','0000Z');row.processId='0x64';assert.equal(privileged(produce(x)),true);});
+test('REQ-G003 rejects lost ETW event',()=>reject(x=>x.native.eventsLost=1,/lossy/));
+test('REQ-G003 rejects lost log buffer',()=>reject(x=>x.native.logBuffersLost=1,/lossy/));
+test('REQ-G003 rejects lost realtime buffer',()=>reject(x=>x.native.realtimeBuffersLost=1,/lossy/));
+test('REQ-G003 rejects zero actual buffers',()=>reject(x=>x.native.buffersWritten=0,/lossy/));
+test('REQ-G003 rejects ambiguous device mapping',()=>reject(x=>x.native.driveMap.push({native:map[0].native,drive:'D:'}),/ambiguous/));
+test('REQ-G003 refuses cache baseline nonempty',()=>reject(x=>x.baselineCache.push({pid:1}),/baseline not clean/));
+test('REQ-G003 fails actual job count mismatch',()=>reject(x=>x.jobReadback.totalAssigned++,/accounting/));
+test('REQ-G003 fails actual job count still active',()=>reject(x=>x.jobReadback.activeAtEnd=1,/accounting/));
+test('REQ-G003 fails breakaway allowed',()=>reject(x=>x.jobReadback.breakawayAllowed=true,/accounting/));
+test('REQ-G003 fails unverified root assignment',()=>reject(x=>x.jobReadback.assignmentVerified=false,/accounting/));
+test('REQ-G003 rejects a job descendant no longer accounted',()=>reject(x=>{x.jobReadback.observedPids.pop();x.jobReadback.totalAssigned--;},/descendant escaped/));
+test('REQ-G003 rejects unrelated short-lived cache root',()=>reject(x=>{x.native.rows.unshift({...x.native.rows[0],processId:'600',parentProcessId:'900',processSequenceNumber:'60000',imageName:'\\Device\\HarddiskVolume4\\cache\\chrome.exe'});},/unattributed cache/));
+test('REQ-G003 rejects missing start',()=>reject(x=>x.native.rows.splice(1,1),/missing observed parent|unmatched native stop/));
+test('REQ-G003 rejects missing exit',()=>reject(x=>x.native.rows.pop(),/match all native/));
+test('REQ-G003 rejects mismatched stop sequence',()=>reject(x=>x.native.rows.at(-1).processSequenceNumber='99999',/altered native stop/));
+test('REQ-G003 rejects nonmonotonic trace',()=>reject(x=>x.native.rows[1].eventAt=x.native.startedAt,/ordering|start/));
+test('REQ-G003 refuses missing native image rather than guessing from prior partial log',()=>reject(x=>x.native.rows[0].imageName='',/missing native image/));
+test('REQ-G003 rejects reused job PID after exit',()=>reject(x=>{let r={...x.native.rows[0],eventAt:dt(Date.parse(x.native.rows.at(-1).eventAt)+10),createTime:dt(Date.parse(x.native.rows.at(-1).eventAt)+10),processSequenceNumber:'123456'};x.native.rows.push(r);},/reused native job PID/));
+test('REQ-G003 rejects actual creation-time mismatch',()=>reject(x=>x.observed.browserCreatedMs++,/creation identity mismatch/));
+test('REQ-G003 rejects missing observed browser root',()=>reject(x=>x.observed.browserPid='999',/creation identity mismatch/));
+test('REQ-G003 rejects actual root marker mismatch',()=>reject(x=>x.observed.marker='wrong',/do not match/));
+test('REQ-G003 rejects native security sample gap',()=>reject(x=>x.nativeSamples.splice(1,4),/observation proof not exact/));
+test('REQ-G003 rejects an actual unrelated descendant after job parent start even when outside cache',()=>reject(x=>{const r=x.native.rows[1];x.native.rows.splice(1,0,{...r,processId:'500',processSequenceNumber:'50000',imageName:'C:\\Windows\\notepad.exe'});},/descendant escaped/));
+test('REQ-G003 allows genuinely pretrace unrelated process stop, but no fabricated start',()=>{const x=input();const at=x.native.startedAt;const row={eventId:'2',eventAt:at,processId:'900',parentProcessId:'',createTime:dt(Date.parse(at)-10000),exitTime:at,processSequenceNumber:'99900',imageName:'',sessionId:''};x.native.rows.unshift(row);assert.equal(privileged(produce(x)),true);});
+test('REQ-G003 rejects unobserved in-window process stop even outside job',()=>reject(x=>{const at=x.native.startedAt;x.native.rows.unshift({eventId:'2',eventAt:at,processId:'900',parentProcessId:'',createTime:at,exitTime:at,processSequenceNumber:'99900',imageName:'',sessionId:''});},/unmatched native stop/));
+test('REQ-G003 rejects identified pretrace cached process stop',()=>reject(x=>{const at=x.native.startedAt;x.native.rows.unshift({eventId:'2',eventAt:at,processId:'900',parentProcessId:'',createTime:dt(Date.parse(at)-10000),exitTime:at,processSequenceNumber:'99900',imageName:'C:\\cache\\chrome.exe',sessionId:''});},/unmatched native stop/));
+
+test('REQ-G003 actual ETW stop basename retains exact start path and sequence',()=>{const x=input();x.native.rows[3].imageName='chrome.exe';x.native.rows.at(-1).imageName='node.exe';assert.equal(privileged(produce(x)),true);});
+test('REQ-G003 rejects wrong stop basename',()=>reject(x=>x.native.rows.at(-1).imageName='evil.exe',/altered native stop/));
+test('REQ-G003 actual pre-ready logman exit is permitted without fabricating its start',()=>{const x=input();const at=Date.parse(x.native.startedAt)-10;x.native.requestedAt=dt(at-5);x.native.rows.unshift({eventId:'2',eventAt:dt(at),processId:'900',parentProcessId:'',createTime:dt(at-3),exitTime:dt(at),processSequenceNumber:'99900',imageName:'logman.exe',sessionId:''});assert.equal(privileged(produce(x)),true);});
+test('REQ-G003 pre-ready cached browser exit remains a refusal',()=>reject(x=>{const at=Date.parse(x.native.startedAt)-10;x.native.requestedAt=dt(at-5);x.native.rows.unshift({eventId:'2',eventAt:dt(at),processId:'900',parentProcessId:'',createTime:dt(at-3),exitTime:dt(at),processSequenceNumber:'99900',imageName:'chrome.exe',sessionId:''});},/unmatched native stop/));
+test('REQ-G003 wrong native ready window cannot hide a job start',()=>reject(x=>x.native.startedAt=dt(Date.parse(x.native.rows[0].eventAt)+1),/before native trace ready/));
+
+test('REQ-G003 refuses admin token even when actual process mapping passes',()=>reject(x=>x.observed.admin=true,/ordinary exact interactive/));
+test('REQ-G003 refuses wrong ordinary account identity',()=>reject(x=>x.observed.identity='wrong',/ordinary exact interactive/));
+test('REQ-G003 refuses session zero proof',()=>reject(x=>x.observed.sessionId=0,/ordinary exact interactive/));
+test('REQ-G003 refuses any job member on a different session',()=>reject(x=>x.native.rows[2].sessionId='2',/ordinary exact interactive/));
+test('REQ-G003 refuses baseline read after actual launcher creation',()=>reject(x=>x.baselineAt=dt(x.observed.launcherCreatedMs+1),/timestamped cache/));
+test('REQ-G003 refuses stale final cache snapshot',()=>reject(x=>x.finalAt=dt(end-10000),/timestamped cache/));
