@@ -141,6 +141,7 @@ function dialogFixture(opt:Opt={}){
   async pressSequentially(v:string){if(this.id()!=="header-name")throw Error("wrong header field");hn=v}
   async waitFor(){if(!visible(this.id()))throw Error("fixture not visible")}
   async innerText(){return this.id()==="dialog"?"Remove New fixture?":body().innerText}
+  locator(_q:string){return new L(["missing"])}
   getByRole(r:string,o:any={}){return new L([choose(r,o.name,this.id())])}
  }
  const p:any=localPage(body);

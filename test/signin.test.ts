@@ -37,7 +37,7 @@ beforeAll(async () => {
     if (u.pathname === "/pw") { typed.email = u.searchParams.get("e") ?? undefined; return send(`<input type="password" name="Passwd" id="p"><button id="passwordNext" onclick="location='/done?flow=${flow}&p='+encodeURIComponent(document.getElementById('p').value)">Next</button>`); }
     if (u.pathname === "/done") {
       typed.password = u.searchParams.get("p") ?? undefined;
-      const back = `${cBase}/callback`;
+      const back = `${cBase}/${flow === "slowcallback" ? "slow-callback" : "callback"}`;
       if (flow === "allow") return send(`<label><input type="checkbox"> See your files</label><button onclick="location='${back}'">Allow</button>`);
       const who = flow === "nochip" ? "" : `<div data-email="${flow === "wrongchip" ? "other@example.test" : typed.email ?? ""}"></div>`;
       return send(`${who}<p>Sign in to Claude</p><button onclick="location='${back}'">Continue</button>`);
@@ -50,6 +50,10 @@ beforeAll(async () => {
   claude = http.createServer((req, res) => {
     const u = new URL(req.url ?? "/", cBase);
     if (u.pathname === "/login") { res.setHeader("content-type", "text/html"); return res.end(html(`<button onclick="location='${gBase}' + (window.FLOW==='chooser' ? '/accountchooser' : '/o/oauth2/auth?flow=' + (window.FLOW||'ok'))">Continue with Google</button><script>window.FLOW=new URLSearchParams(document.cookie.replace(/; /g,'&')).get('flow')</script>`)); }
+    if (u.pathname === "/slow-callback") {
+      res.setHeader("content-type", "text/html");
+      return res.end(html("<p>Signing in...</p><script>setTimeout(()=>location='/callback',2400)</script>"));
+    }
     if (u.pathname === "/callback") { res.statusCode = 302; res.setHeader("set-cookie", "sessionKey=sk-FIXTURE; Path=/"); res.setHeader("location", "/new"); return res.end(); }
     if (u.pathname === "/new") { res.setHeader("content-type", "text/html"); return res.end(html("<p>chats</p>")); }
     if (u.pathname === "/api/account") { res.setHeader("content-type", "application/json"); return res.end(JSON.stringify({ email_address: accountEmail })); }
@@ -79,6 +83,16 @@ describe.skipIf(!browser)("cc browser signin (real Chromium, fake claude.ai and 
     expect(r.steps.join("\n")).not.toContain(PASSWORD);
     expect((await ctx.cookies(cBase)).some((c) => c.name === "sessionKey")).toBe(true);
     await ctx.close();
+  });
+  it("waits for a delayed normal OAuth callback without counting idle polls as sign-in actions", async () => {
+    typed = {}; accountEmail = EMAIL;
+    const { ctx, run } = await attempt("slowcallback");
+    try {
+      const r = await run;
+      expect(r).toMatchObject({ status: "signed-in", email: EMAIL, confirmed: true });
+      expect(typed).toEqual({ email: EMAIL, password: PASSWORD });
+      expect(r.steps.join("\n")).not.toContain(PASSWORD);
+    } finally { await ctx.close(); }
   });
   it("already signed in: changes nothing and only confirms", async () => {
     accountEmail = EMAIL;
