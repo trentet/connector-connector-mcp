@@ -3,7 +3,7 @@ import { test } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { extractPatchrightDefaults, FIXTURE_FEATURES, mergeFixtureArgs, patchrightLaunchOptions, requireCleanSnapshot, resolveCacheChromium, validateWindowsProof } from './fixture-native-auth.mjs';
+import { extractPatchrightDefaults, FIXTURE_FEATURES, mergeFixtureArgs, patchrightLaunchOptions, requireCleanSnapshot, resolveCacheChromium, validateWindowsProof, windowsFixtureProofDir } from './fixture-native-auth.mjs';
 import { scanFixtureLaunches, assertGuardedFixtures } from './support/check-fixture-browser-coverage.mjs';
 
 const arg = values => '--disable-features=' + values.join(',');
@@ -65,4 +65,12 @@ test('TC-G003-FIXTURE-03 real fixture scan refuses direct launch or raw import b
   const problems=scanFixtureLaunches(root);assert.equal(problems.length,2);assert.throws(()=>assertGuardedFixtures(root),/direct browser launch/);
   fs.rmSync(path.join(root,'bad.test.ts'));fs.rmSync(path.join(root,'bad2.test.ts'));assert.doesNotThrow(()=>assertGuardedFixtures(root));
  } finally {fs.rmSync(root,{recursive:true,force:true});}
+});
+
+test('TC-G003-FIXTURE-02 proof directory defaults to exact user home, explicit override must be absolute', () => {
+  const home = 'C:/Users/FixtureRunner';
+  assert.equal(windowsFixtureProofDir(undefined, home), path.win32.join(home, 'AppData','Local','HELM','cc-fixture-native-auth','proof'));
+  assert.equal(windowsFixtureProofDir('D:/isolated/proof', home), path.win32.normalize('D:/isolated/proof'));
+  for (const invalid of ['', 'relative']) assert.throws(() => windowsFixtureProofDir(invalid, home), /absolute Windows path/);
+  assert.throws(() => windowsFixtureProofDir(undefined,'relative'), /absolute Windows user home/);
 });

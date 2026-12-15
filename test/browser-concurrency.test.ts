@@ -177,7 +177,7 @@ describe.skipIf(!CHROME)("one Chrome process per run (real Chromium)", () => {
     expect(fs.readdirSync(lanesDir).filter((f) => f.endsWith(".lock"))).toEqual([]);
   }, 180000);
 
-  it("refuses a master that a running Chrome has open (copying a live profile is unreliable)", async () => {
+  it("TC-D022-13 refuses a master that a running Chrome has open (copying a live profile is unreliable)", async () => {
     await setup(9500, 1);
     const l = await launchFixtureRaw(master, 9510);
     try { await expect(openSession()).rejects.toThrow(/in use by a running Chrome|COLD master/); } finally { await shutdownChrome(undefined, l.child, l.exited); }

@@ -86,7 +86,15 @@ export async function cloneProfile(master: string, dest: string): Promise<void> 
   if (!fs.existsSync(master)) throw new Error(`master profile ${master} does not exist; run "cc browser seed" first (README "Full walkthrough, step 1 to done")`);
   await withMasterLock(master, () => {
     if (profileInUse(master)) throw new Error(`master profile ${master} is in use by a running Chrome. cc needs a COLD master (nothing running on it); use cc's own master profile (CC_BROWSER_MASTER, default <helm base>/browser-master); see README "Full walkthrough, step 1 to done"`);
-    for (const e of CLONE_ENTRIES) copyEntry(path.join(master, e), path.join(dest, e));
+    try {
+      for (const e of CLONE_ENTRIES) copyEntry(path.join(master, e), path.join(dest, e));
+    } catch (cause) {
+      // Recent Chromium can hold a Windows file lock not visible via its conventional lockfile.
+      if ((cause as NodeJS.ErrnoException).code === "EBUSY") {
+        throw new Error("master profile copy is busy or locked; cc needs a COLD master (nothing running on it)", { cause });
+      }
+      throw cause;
+    }
   });
 }
 

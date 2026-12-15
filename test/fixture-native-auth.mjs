@@ -111,9 +111,16 @@ export function validateWindowsProof(proof, current, expected, now=Date.now()) {
   requireCleanSnapshot(after, afterTime);
   return true;
 }
+export function windowsFixtureProofDir(explicit, homeDir = os.homedir()) {
+  if (explicit !== undefined) {
+    if (!explicit || !path.win32.isAbsolute(explicit)) fail('explicit native fixture proof directory must be an absolute Windows path');
+    return path.win32.normalize(explicit);
+  }
+  if (!homeDir || !path.win32.isAbsolute(homeDir)) fail('exact absolute Windows user home unavailable for fixture proof');
+  return path.win32.join(homeDir, 'AppData', 'Local', 'HELM', 'cc-fixture-native-auth', 'proof');
+}
 export function preflightWindowsFixture(executablePath, mode, state) {
-  const proofDir = process.env.CC_WINDOWS_FIXTURE_NATIVE_AUTH_PROOF_DIR;
-  if (!proofDir) fail('no native one-launch observation proof; fixture launch refused, nonbrowser tests remain available');
+  const proofDir = windowsFixtureProofDir(process.env.CC_WINDOWS_FIXTURE_NATIVE_AUTH_PROOF_DIR);
   const expected = fixtureIdentity(executablePath, mode, state);
   let proof;
   try { proof = JSON.parse(fs.readFileSync(path.join(proofDir, mode + '.json'), 'utf8')); } catch { fail('cannot read exact native fixture observation proof'); }

@@ -170,3 +170,26 @@ describe("REQ-D022 master profile through the host's resource manager", () => {
     expect(b.reqs.filter((r) => r.url === "/v1/leases/L1/heartbeat").length).toBeGreaterThan(0);
   });
 });
+
+describe("REQ-D022.AC8 cold master copy refusal", () => {
+  it("TC-D022-11 busy copy fails closed with cold master diagnostic and releases lease", async () => {
+    const b = await on("granted");
+    const { master, dest } = setup();
+    const busy = Object.assign(new Error("busy copy"), { code: "EBUSY" });
+    vi.spyOn(fs, "cpSync").mockImplementationOnce(() => { throw busy; });
+    await expect(cloneProfile(master, dest)).rejects.toMatchObject({message: expect.stringContaining("COLD master"), cause: busy});
+    expect(copied(dest)).toBe(false);
+    expect(deletes(b)).toHaveLength(1);
+    expect(fs.existsSync(path.join(master, "cc-master.lock"))).toBe(false);
+  });
+  it("TC-D022-12 unrelated copy error preserves original cause and releases lease", async () => {
+    const b = await on("granted");
+    const { master, dest } = setup();
+    const error = Object.assign(new Error("disk full"), {code: "ENOSPC"});
+    vi.spyOn(fs, "cpSync").mockImplementationOnce(() => { throw error; });
+    await expect(cloneProfile(master, dest)).rejects.toBe(error);
+    expect(copied(dest)).toBe(false);
+    expect(deletes(b)).toHaveLength(1);
+    expect(fs.existsSync(path.join(master, "cc-master.lock"))).toBe(false);
+  });
+});
