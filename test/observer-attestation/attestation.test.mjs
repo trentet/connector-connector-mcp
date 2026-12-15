@@ -1,3 +1,4 @@
+import { syntheticV2 } from './synthetic-process-evidence-v2.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { generateKeyPairSync, sign } from 'node:crypto';
@@ -70,9 +71,9 @@ test('REQ-G003 REQ-G004: standalone protected signer uses only built-in imports 
  for(const mode of ['patchright','raw']){
   const executablePath='C:\\Users\\fixture-user\\AppData\\Local\\ms-playwright\\chromium-1234\\chrome-win64\\chrome.exe';
   const flags=mode==='raw'?'--disable-features=AutofillAiWalletPrivatePasses,AutofillAmbientAutofill':'--disable-features=OtherDefault,AutofillAiWalletPrivatePasses,AutofillAmbientAutofill';
-  const before={at:new Date(BASE-30_000).toISOString(),identity:USER,host:HOST,locked:false,status:'OK',securityRecord:1300,lastFailureRecord:1200,lastFailureAt:new Date(BASE-49*60_000).toISOString(),windowMinutes:30};
+  const before={at:new Date(BASE-30_000).toISOString(),identity:USER,host:HOST,locked:false,status:'OK',securityRecord:1300,lastFailureRecord:1200,lastFailureAt:new Date(BASE-90*60_000).toISOString(),windowMinutes:30};
   const after={...before,at:new Date(BASE-10_000).toISOString(),securityRecord:1400};
-  const p={schema:1,mode,executablePath,browserSha256:'1'.repeat(64),patchrightVersion:'1.63.0',coreSha256:'2'.repeat(64),flags,observedProcessCount:1,observedFlags:flags,observedExecutablePath:executablePath,launches:1,browserExited:true,before,after};
+  const p=syntheticV2({schema:1,mode,executablePath,browserSha256:'1'.repeat(64),patchrightVersion:'1.63.0',coreSha256:'2'.repeat(64),flags,observedProcessCount:1,observedFlags:flags,observedExecutablePath:executablePath,launches:1,browserExited:true,before,after});
   const bytes=Buffer.from(JSON.stringify(p));
   const expected={mode,proofSha256:proofDigest(bytes),browserSha256:p.browserSha256,coreSha256:p.coreSha256,flagsSha256:featureFlagDigest(p.flags),executablePath:p.executablePath};
   const initial={...p.after,securityRecord:p.after.securityRecord+1};

@@ -1,3 +1,4 @@
+import { syntheticV2 } from './observer-attestation/synthetic-process-evidence-v2.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import fs from 'node:fs';
@@ -46,7 +47,7 @@ test('resolve real bundled cache file, reject other browser and symlink escape',
 const T=Date.parse('2026-12-15T07:45:00Z');
 const snapshot=(at=T)=>({at:new Date(at).toISOString(),identity:'W540\\Trent',host:'W540',locked:false,status:'OK',securityRecord:10,lastFailureRecord:2,lastFailureAt:new Date(T-30*60_000).toISOString(),windowMinutes:10});
 const expected={mode:'patchright',executablePath:'fixture.exe',browserSha256:'a',patchrightVersion:'1.63.0',coreSha256:'b',flags:arg(FIXTURE_FEATURES)};
-const proof={schema:1,...expected,launches:1,browserExited:true,observedProcessCount:1,observedFlags:expected.flags,observedExecutablePath:expected.executablePath,before:snapshot(T-30000),after:snapshot(T-10000)};
+const proof=syntheticV2({schema:1,...expected,launches:1,browserExited:true,observedProcessCount:1,observedFlags:expected.flags,observedExecutablePath:expected.executablePath,before:snapshot(T-30000),after:snapshot(T-10000)});
 test('clean exact one-launch native proof passes',()=>assert.equal(validateWindowsProof(proof,snapshot(),expected,T),true));
 test('fail closed for unclean, locked, stale, missing or malformed current observation',()=>{
   for(const bad of [undefined,{...snapshot(),locked:true},{...snapshot(),status:'Degraded'},{...snapshot(),lastFailureAt:new Date(T-599999).toISOString()},{...snapshot(),windowMinutes:undefined},{...snapshot(),securityRecord:undefined},snapshot(T-31000)]) assert.throws(()=>requireCleanSnapshot(bad,T),/observation window/);

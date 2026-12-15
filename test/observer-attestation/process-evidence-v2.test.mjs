@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {test} from 'vitest';
+import fs from 'node:fs';
+import {validateProcessEvidenceV2} from './process-evidence-v2.mjs';
+import {validateProcessEvidenceV2 as privileged} from './trusted-observer-signer.mjs';
+import {syntheticV2} from './synthetic-process-evidence-v2.mjs';
+const end=Date.parse('2026-12-15T10:00:00Z');
+const snapshot={at:new Date(end).toISOString(),securityRecord:100,lastFailureRecord:4,lastFailureAt:new Date(end-7200000).toISOString(),windowMinutes:30};
+const base=()=>syntheticV2({flags:'--disable-features=A',executablePath:'C:\\cache\\chrome.exe',before:{...snapshot,securityRecord:90},after:snapshot});
+const rejects=(change)=>{const p=base();change(p,p.processEvidence);for(const f of [validateProcessEvidenceV2,privileged])assert.throws(()=>f(p),/observation proof not exact/);};
+test('REQ-G003 REQ-G004 exact v2 two-child lifecycle and full native observation window passes both independently enforced verifiers',()=>{for(const f of [validateProcessEvidenceV2,privileged])assert.equal(f(base()),true);});
+test('REQ-G003 REQ-G004 protected standalone signer contains byte-identical reviewed validator',()=>{
+ const a=fs.readFileSync(new URL('./process-evidence-v2.mjs',import.meta.url),'utf8').trim();
+ const b=fs.readFileSync(new URL('./trusted-observer-signer.mjs',import.meta.url),'utf8');
+ assert.ok(b.replaceAll('\r\n','\n').includes(a.replaceAll('\r\n','\n')));
+});
+test('REQ-G003 rejects legacy marker-only proof',()=>rejects(p=>p.schema=1));
+test('REQ-G003 rejects lost process events or buffers',()=>{rejects((p,t)=>t.eventsLost=1);rejects((p,t)=>t.buffersLost=1);});
+test('REQ-G003 rejects missing descendant exit even if root exited',()=>rejects((p,t)=>t.events.pop()));
+test('REQ-G003 rejects unexplained child and PID reuse',()=>{rejects((p,t)=>t.events[1].parent={...t.events[1].parent,createdMs:t.events[1].parent.createdMs-1});rejects((p,t)=>t.events[1].process.pid=t.root.pid);rejects((p,t)=>t.events[1].process.processSequence=t.root.processSequence);});
+test('REQ-G003 rejects process stream gaps or impossible ordering',()=>{rejects((p,t)=>t.events[1].sequence=3);rejects((p,t)=>t.events[2].atMs=t.events[1].atMs-1);});
+test('REQ-G003 rejects incomplete membership or breakaway',()=>{rejects((p,t)=>t.job.members.pop());rejects((p,t)=>t.job.breakawayAllowed=true);rejects((p,t)=>t.job.activeAtEnd=[t.root]);rejects((p,t)=>t.job.limitTerminated=1);rejects((p,t)=>t.job.totalExited=1);});
+test('REQ-G003 rejects unknown cache process before or after',()=>{rejects((p,t)=>t.baselineCache=[t.root]);rejects((p,t)=>t.finalCache=[t.root]);});
+test('REQ-G003 rejects wrong observed root binary or flag',()=>{rejects((p,t)=>t.events[0].path='C:\\wrong.exe');rejects((p,t)=>t.events[0].flags='wrong');});
+test('REQ-G003 rejects delayed failure even 145 seconds after final child exit',()=>rejects((p,t)=>{const after=t.events.at(-1).atMs;const s=t.nativeSamples.find(x=>x.atMs>=after+145000);s.lastFailureRecord++;}));
+test('REQ-G003 rejects short window measured from root exit instead of last descendant',()=>rejects((p,t)=>{const end=Date.parse(p.after.at);t.events[3].atMs=end-1799999;}));
+test('REQ-G003 rejects native source gap, regressed record, changed policy, lockout',()=>{
+ rejects((p,t)=>t.nativeSamples.splice(1,3));rejects((p,t)=>t.nativeSamples[2].securityRecord--);rejects((p,t)=>t.nativeSamples[2].windowMinutes=10);rejects((p,t)=>t.nativeSamples[2].locked=true);
+});
+test('REQ-G003 refuses trace ending before native post-exit observation',()=>rejects((p,t)=>t.endedMs-=1));

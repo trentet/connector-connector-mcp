@@ -1,3 +1,4 @@
+import { validateProcessEvidenceV2 } from './observer-attestation/process-evidence-v2.mjs';
 // Fixture-only Windows Chromium startup mitigation. Chromium 541310282 / CL 8835492.
 // Never imported by src/ or owner-session code.
 import fs from 'node:fs';
@@ -101,12 +102,13 @@ export function validateWindowsProof(proof, current, expected, now=Date.now()) {
   requireCleanSnapshot(current, now);
   const before = proof?.before, after = proof?.after;
   const beforeTime = Date.parse(before?.at), afterTime = Date.parse(after?.at);
-  if (proof?.schema !== 1 || proof?.mode !== expected.mode || canonical(proof?.executablePath ?? '') !== canonical(expected.executablePath)
+  if (proof?.schema !== 2 || proof?.mode !== expected.mode || canonical(proof?.executablePath ?? '') !== canonical(expected.executablePath)
       || proof?.browserSha256 !== expected.browserSha256 || proof?.patchrightVersion !== expected.patchrightVersion || proof?.coreSha256 !== expected.coreSha256 || proof?.flags !== expected.flags
       || proof?.launches !== 1 || proof?.browserExited !== true || proof?.observedProcessCount !== 1 || proof?.observedFlags !== expected.flags || canonical(proof?.observedExecutablePath ?? '') !== canonical(expected.executablePath) || !before || !after || before.host !== current.host || after.host !== current.host || before.identity !== current.identity || after.identity !== current.identity
-      || before.locked !== false || after.locked !== false || before.status !== 'OK' || after.status !== 'OK' || before.lastFailureRecord !== after.lastFailureRecord || after.lastFailureRecord !== current.lastFailureRecord
+      || before.locked !== false || after.locked !== false || before.status !== 'OK' || after.status !== 'OK' || before.lastFailureRecord !== after.lastFailureRecord || after.lastFailureRecord !== current.lastFailureRecord || before.lastFailureAt !== after.lastFailureAt || after.lastFailureAt !== current.lastFailureAt || before.windowMinutes !== after.windowMinutes || after.windowMinutes !== current.windowMinutes
       || !Number.isFinite(beforeTime) || !Number.isFinite(afterTime) || afterTime - beforeTime < 15000 || afterTime > now || now - afterTime > 60 * 60_000
       || after.securityRecord < before.securityRecord || current.securityRecord < after.securityRecord) fail('missing, stale, mismatched or unsafe exact one-launch observation proof');
+  validateProcessEvidenceV2(proof);
   requireCleanSnapshot(before, beforeTime);
   requireCleanSnapshot(after, afterTime);
   return true;
