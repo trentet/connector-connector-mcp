@@ -1,8 +1,8 @@
 import {describe,it,expect} from 'vitest';
-import {bindActualBrowserReadback} from './native-browser-readback.mjs';
+import {bindActualBrowserReadback,browserFixtureMarker} from './native-browser-readback.mjs';
 function data(mode='raw'){
  const marker='a'.repeat(32),root='C:\\Temp\\fixture-'+marker+'\\profile-'+mode,exe='C:\\cache\\chrome.exe',sha='b'.repeat(64),flags='--disable-features=AutofillAiWalletPrivatePasses,AutofillAmbientAutofill',profilePath=mode==='raw'?root:root+'\\playwright_chromiumdev_profile-Ab12Cd';
- const args=[exe,flags,'--user-data-dir='+profilePath,'--helm-fixture-native-marker='+marker,mode==='raw'?'--remote-debugging-port=9555':'--remote-debugging-pipe'];
+ const args=[exe,flags,'--user-data-dir='+profilePath,browserFixtureMarker(marker),mode==='raw'?'--remote-debugging-port=9555':'--remote-debugging-pipe'];
  return {mode,marker,profileRoot:root,expected:{mode,executablePath:exe,browserSha256:sha,flags},actual:{mode,browserPath:exe,browserSha256:sha,argv:args,profilePath,realProfilePath:profilePath,profileNoReparse:true,rootCount:1}};
 }
 describe('exact browser command-line readback synthetic binding',()=>{
@@ -23,7 +23,8 @@ describe('exact browser command-line readback synthetic binding',()=>{
  ['different filesystem realpath',x=>x.actual.realProfilePath='C:\\Owner'],
  ['profile reparse',x=>x.actual.profileNoReparse=false],
  ['missing marker',x=>x.actual.argv.splice(3,1)],
- ['wrong marker',x=>x.actual.argv[3]='--helm-fixture-native-marker=wrong'],
+ ['wrong marker',x=>x.actual.argv[3]='--cc-native-auth-fixture-probe=wrong'],
+ ['retired marker switch',x=>x.actual.argv[3]='--helm-fixture-native-marker='+x.marker],
  ['duplicate marker',x=>x.actual.argv.push(x.actual.argv[3])],
  ['owner profile directory',x=>x.actual.argv.push('--profile-directory=Default')],
  ['child not browser root',x=>x.actual.argv.push('--type=renderer')],
