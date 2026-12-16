@@ -18,7 +18,7 @@ ${modal === "none" ? "" : `<div id="m" role="dialog" aria-modal="true"><h2>Meet 
 const CHROME = process.env.CC_TEST_CHROME ?? (fs.existsSync("/opt/pw-browsers") ? fs.readdirSync("/opt/pw-browsers").filter((d) => d.startsWith("chromium-")).map((d) => `/opt/pw-browsers/${d}/chrome-linux/chrome`).find((p) => fs.existsSync(p)) : undefined);
 let browser: Browser;
 beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] }); }, 60000);
-afterAll(async () => { await browser?.close(); });
+afterAll(async () => { await browser?.close(); }, 60_000); // REQ-D030
 
 async function open(modal: "esc" | "button" | "none"): Promise<Page> {
   const page = await browser.newPage();

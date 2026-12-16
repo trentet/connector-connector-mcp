@@ -899,7 +899,7 @@ requirements:
   - "Ideally, any automated task or reoccurring task, must be designed in such a way that it will not be disrupted by other things going on in the same environment that that is in. So this would mean that we would be designing things and ways that would not interfere with one another and we would also not be putting things on the same system that could potentially interfere with one another."
   - "this is actually universal and it's mandatory."
   - "enforcing programmatically that resources have to be checked out through the resource manager"
-  implemented_by: [REQ-D022]
+  implemented_by: [REQ-D022, REQ-D028, REQ-D029, REQ-D030, REQ-D031]
 - id: REQ-D022
   kind: derived
   status: decided
@@ -1481,3 +1481,156 @@ requirements:
   files: [src/adapters/chatgpt.ts, src/adapters/chatgptRefresh.ts, src/adapters/chatgptCatalog.ts, src/core/liveToolCatalog.ts, src/core/schemaFreshness.ts, src/core/toolSchema.ts, data/selectors/chatgpt.json, test/schema-freshness.test.ts, test/chatgpt-refresh.test.ts, test/chatgpt-catalog.test.ts, test/chatgpt-refresh-integration.test.ts, test/schema-transport-fixture.test.ts, src/adapters/chatgptSignIn.ts, test/chatgpt-signin-recovery.test.ts]
   tools: [cc_run]
   decision: {quote: "It's unacceptable for us to have outdated connectors on any platform", at: '2026-11-12', source: "GitHub issue #88, operator directive; bounded input-contract implementation FOR HIS REVIEW", from: REQ-U028}
+- id: REQ-U029
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-12-15'
+  source: masters channel, 15 Dec 2026 06:05:24Z, cmsg_014Zy66rpNt7oCoBxmzZ72TnAAeZ8FP17CLx7vyVL17XKV (owner, verbatim)
+  quotes:
+  - It is impossible to install a connector without making it bolt a hub and a client. The difference is a fucking switch.
+  implemented_by: [REQ-D027]
+- id: REQ-D027
+  kind: derived
+  status: decided
+  title: Hub and client chosen by one switch at install
+  text: helm-install.json gives roles (helm-host-kit SI-44) with env_var HELM_ROLE. The hub install is unchanged. A client
+    serves nothing (no tunnel, no port, no public check), holds no secret and generates none, registers no server or tunnel
+    task and removes any this environment had, and is checked with its own verify (the built cc command loads).
+  acceptance:
+  - id: REQ-D027.AC1
+    text: The contract's client role serves nothing, holds no secret, needs no cloudflared and has a verify step; the hub's tasks and secrets are unchanged.
+  - id: REQ-D027.AC2
+    text: install-tasks.ps1 takes -Role hub|client (hub by default); the client branch removes the server and tunnel tasks and registers none.
+  test_cases:
+  - id: TC-D027-01
+    ac: REQ-D027.AC1
+    kind: positive
+    test: test/install-role.test.ts > TC-D027-01 the contract names HELM_ROLE and a client that serves nothing, generates nothing and has its own verify
+  - id: TC-D027-02
+    ac: REQ-D027.AC1
+    kind: negative
+    test: 'test/install-role.test.ts > TC-D027-02 the hub install is unchanged: its tasks name no role, so an older host kit installs it as before'
+  - id: TC-D027-03
+    ac: REQ-D027.AC2
+    kind: positive
+    test: test/install-role.test.ts > TC-D027-03 install-tasks.ps1 takes -Role hub|client, hub by default
+  - id: TC-D027-04
+    ac: REQ-D027.AC2
+    kind: negative
+    test: test/install-role.test.ts > TC-D027-04 the client branch removes the server and tunnel tasks and returns before any is registered
+  files: [helm-install.json, scripts/install-tasks.ps1, test/install-role.test.ts]
+  tools: []
+  decision:
+    quote: It is impossible to install a connector without making it bolt a hub and a client. The difference is a fucking switch.
+    at: '2026-12-15'
+    source: masters channel, 15 Dec 2026 06:05:24Z
+    from: REQ-U029
+- id: REQ-D028
+  kind: derived
+  status: decided
+  title: A clone that meets a busy master file on Windows waits a moment, then refuses a master still in use
+  text: >
+    Derived from REQ-U024 (5 Dec 2026, a task must not be disrupted by other things going on in the same environment).
+    On Windows a Chrome running on the master can hold Default\Network\Cookies while the lockfile check reads free, and a
+    Chrome that has just exited releases its files a moment later; the copy then failed with EBUSY (seen 15 Dec 2026 on
+    KNOTTYAI-PC in test/browser-concurrency.test.ts and test/threads.test.ts on main 66c3c05). cloneProfile now retries the
+    whole copy every 250 ms on EBUSY, EPERM or EACCES for up to CC_CLONE_BUSY_WAIT_MS (default 5000 ms, Claude-assigned,
+    change on request); a file still busy after that is refused with the COLD master error. Any other copy error is not
+    retried. The wait and its length are NOT FROM HIS WORDS: FOR HIS REVIEW.
+  acceptance:
+  - {id: REQ-D028.AC1, text: "A master file busy for less than the wait is copied once it is free, and the clone completes."}
+  - {id: REQ-D028.AC2, text: "A master file still busy after the wait stops the clone with the in-use (COLD master) error and gives the master lock back."}
+  - {id: REQ-D028.AC3, text: "A copy error other than EBUSY, EPERM or EACCES is not retried."}
+  test_cases:
+  - {id: TC-D028-01, ac: REQ-D028.AC1, kind: positive, test: "test/clone-busy.test.ts > TC-D028-01 a file busy for a moment (a Chrome that just exited) is retried and the clone completes"}
+  - {id: TC-D028-02, ac: REQ-D028.AC2, kind: negative, test: "test/clone-busy.test.ts > TC-D028-02 a file still busy after the wait is a master in use, refused with the COLD master error"}
+  - {id: TC-D028-03, ac: REQ-D028.AC3, kind: edge, test: "test/clone-busy.test.ts > TC-D028-03 any other copy error is not retried and comes through as it was"}
+  files: [src/browser/profile.ts, test/clone-busy.test.ts]
+  tools: []
+  decision: {quote: "Ideally, any automated task or reoccurring task, must be designed in such a way that it will not be disrupted by other things going on in the same environment that that is in.", at: '2026-12-05 06:05 UTC', source: "the owner's message in the HELM rules channel; the retry and its length are NOT FROM HIS WORDS: FOR HIS REVIEW", from: REQ-U024}
+- id: REQ-D029
+  kind: derived
+  status: decided
+  title: Test files that start real Chrome keep to their own CDP port ranges
+  text: >
+    Derived from REQ-U024 (5 Dec 2026, a task must not be disrupted by other things going on in the same environment).
+    vitest runs test files at the same time. test/threads.test.ts used lane ports 9560 to 9690 while
+    test/browser-concurrency.test.ts started Chrome on 9580, so one file connected to the other file's Chrome and closed
+    it (seen 15 Dec 2026 on KNOTTYAI-PC: "page.goto: Target page, context or browser has been closed"). threads.test.ts now
+    uses 9860 to 9990, and a check fails the suite when two test files' fixed port ranges overlap (a lane base counts
+    with its lanes and its seed Chrome, base to base + 60). The range numbers are Claude-assigned.
+  acceptance:
+  - {id: REQ-D029.AC1, text: "No two test files that start Chrome on fixed ports use overlapping port ranges."}
+  - {id: REQ-D029.AC2, text: "Two files whose ranges overlap are named by the check, with both ranges."}
+  test_cases:
+  - {id: TC-D029-01, ac: REQ-D029.AC1, kind: positive, test: "test/test-ports.test.ts > TC-D029-01 no two test files use overlapping fixed port ranges"}
+  - {id: TC-D029-02, ac: REQ-D029.AC2, kind: negative, test: "test/test-ports.test.ts > TC-D029-02 the check catches the overlap seen on 15 Dec 2026"}
+  files: [test/threads.test.ts, test/test-ports.test.ts]
+  tools: []
+  decision: {quote: "Ideally, any automated task or reoccurring task, must be designed in such a way that it will not be disrupted by other things going on in the same environment that that is in.", at: '2026-12-05 06:05 UTC', source: "the owner's message in the HELM rules channel; the port numbers are Claude-assigned", from: REQ-U024}
+- id: REQ-D030
+  kind: derived
+  status: decided
+  title: A test hook that closes real Chromium has room to finish while the full suite loads the host
+  text: >
+    Derived from REQ-U024 (5 Dec 2026, a task must not be disrupted by other things going on in the same environment).
+    vitest gives a hook 10 s unless it names its own limit. In the full run of 879b7d5 on KNOTTYAI-PC (16 Dec 2026) all 8
+    tests of test/signin.test.ts passed and the file still failed with "Hook timed out in 10000ms.", because its afterAll
+    closes Chromium while the other browser files load the host; run alone it passed in 11.9 s. Every afterAll that closes
+    a browser now names a limit of 60 s, and a check fails the suite when one names less than 30 s. The limits are
+    Claude-assigned.
+  acceptance:
+  - {id: REQ-D030.AC1, text: "Every afterAll in the test files that closes a browser names a limit of 30 s or more."}
+  - {id: REQ-D030.AC2, text: "An afterAll that closes a browser with no limit is named by the check."}
+  test_cases:
+  - {id: TC-D030-01, ac: REQ-D030.AC1, kind: positive, test: "test/hook-timeouts.test.ts > TC-D030-01 every afterAll that closes a browser names a limit of 30 s or more"}
+  - {id: TC-D030-02, ac: REQ-D030.AC2, kind: negative, test: "test/hook-timeouts.test.ts > TC-D030-02 the check catches the hook that failed on 16 Dec 2026"}
+  files: [test/signin.test.ts, test/google-warning-identity.test.ts, test/grok.test.ts, test/settings-browser.test.ts, test/hook-timeouts.test.ts]
+  tools: []
+  decision: {quote: "Ideally, any automated task or reoccurring task, must be designed in such a way that it will not be disrupted by other things going on in the same environment that that is in.", at: '2026-12-05 06:05 UTC', source: "the owner's message in the HELM rules channel; the limits are Claude-assigned", from: REQ-U024}
+- id: REQ-D031
+  kind: derived
+  status: decided
+  title: Closing a run's Chrome leaves no unhandled rejection from the browser library
+  text: >
+    Derived from REQ-U024 (5 Dec 2026, a task must not be disrupted by other things going on in the same environment).
+    patchright-core 1.63.0 starts request interception for every page it attaches to with a call it never awaits or catches
+    (CRPage constructor, "this._networkManager.setRequestInterception(true);"). When Chrome closes before that call's
+    second message is sent, the promise rejects with "Protocol error (Network.setCacheDisabled): Internal server error,
+    session closed." and nothing handles it. Node ends a process on an unhandled rejection, so a cc server that opened and
+    closed a browser quickly could end itself; in the full run of f60f616 on KNOTTYAI-PC (16 Dec 2026) all 61 test files
+    passed and vitest still failed the run on this rejection (test/threads.test.ts). patchright 1.64.x and later no longer
+    make that call. cc now depends on patchright ^1.64.3, and a check fails the suite when the installed patchright-core
+    still holds the unawaited call. The version choice is Claude-assigned (the oldest line without the call).
+  acceptance:
+  - {id: REQ-D031.AC1, text: "The installed patchright-core holds no unawaited setRequestInterception(true) call in its page constructor."}
+  - {id: REQ-D031.AC2, text: "The check names the 1.63.0 line as the unawaited call."}
+  test_cases:
+  - {id: TC-D031-01, ac: REQ-D031.AC1, kind: positive, test: "test/patchright-floating.test.ts > TC-D031-01 the installed patchright-core makes no unawaited interception call when it attaches a page"}
+  - {id: TC-D031-02, ac: REQ-D031.AC2, kind: negative, test: "test/patchright-floating.test.ts > TC-D031-02 the check catches the patchright-core 1.63.0 line"}
+  files: [package.json, package-lock.json, test/patchright-floating.test.ts]
+  tools: []
+  decision: {quote: "Ideally, any automated task or reoccurring task, must be designed in such a way that it will not be disrupted by other things going on in the same environment that that is in.", at: '2026-12-05 06:05 UTC', source: "the owner's message in the HELM rules channel; the version choice is Claude-assigned", from: REQ-U024}
+- id: REQ-D032
+  kind: derived
+  status: decided
+  title: A master that a running Chrome has open is refused every time, by its lockfile alone
+  text: >
+    Derived from REQ-U024 (5 Dec 2026, a task must not be disrupted by other things going on in the same environment).
+    On Windows Chrome holds <dir>\lockfile for as long as it runs, opened for writing with read sharing only. cc opened it
+    read-only, which Chrome allows, so the check read every running master as free and the refusal came only when the copy
+    met a busy cookie file, which Chrome opens later and not always: in the full run of 5db323f on KNOTTYAI-PC (16 Dec 2026,
+    05:21 UTC) test/browser-concurrency.test.ts copied a live master instead of refusing it, and passed 3 of 3 times alone.
+    Measured on KNOTTYAI-PC the same night with Chrome for Testing running headless on a fresh profile: lockfile present,
+    read-only open succeeds, open for writing fails with EBUSY, and the lockfile is gone after Chrome exits. cc now opens the
+    lockfile for writing. A lockfile that no process holds reads as free.
+  acceptance:
+  - {id: REQ-D032.AC1, text: "While a Chrome runs on a master, the in-use check reads it as held every time and the clone is refused before any file is copied, with no retry on busy files."}
+  - {id: REQ-D032.AC2, text: "A lockfile that no process holds, or no lockfile, reads as free."}
+  test_cases:
+  - {id: TC-D032-01, ac: REQ-D032.AC1, kind: positive, test: "test/profile-lockfile.test.ts > TC-D032-01 a running Chrome's lockfile reads as held, and the clone is refused before any file is copied"}
+  - {id: TC-D032-02, ac: REQ-D032.AC2, kind: negative, test: "test/profile-lockfile.test.ts > TC-D032-02 a lockfile that no process holds (left by a crash) and a missing lockfile read as free"}
+  files: [src/browser/profile.ts, test/profile-lockfile.test.ts]
+  tools: []
+  decision: {quote: "Ideally, any automated task or reoccurring task, must be designed in such a way that it will not be disrupted by other things going on in the same environment that that is in.", at: '2026-12-05 06:05 UTC', source: "the owner's message in the HELM rules channel; the method (open for writing) is Claude-assigned from the measurement", from: REQ-U024}

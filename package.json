@@ -17,7 +17,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.31.0",
     "express": "^5.2.1",
-    "patchright": "^1.55.0",
+    "patchright": "^1.64.3",
     "zod": "^4.6.5"
   },
   "devDependencies": {

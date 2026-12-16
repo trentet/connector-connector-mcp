@@ -98,7 +98,7 @@ beforeAll(async () => {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://localhost:${(server.address() as AddressInfo).port}`;
 });
-afterAll(async () => { server?.close(); await browser?.close(); });
+afterAll(async () => { server?.close(); await browser?.close(); }, 60_000); // REQ-D030
 beforeEach(() => { state = { projects: [{ id: crypto.randomUUID(), name: "How to use Claude", text: "", starter: true }], mode: "ok", ignoreSave: false }; hits = { creates: 0, saves: 0, forbidden: [], posts: 0 }; });
 
 /** The shipped selectors, pointed at the fake host, with short waits. */

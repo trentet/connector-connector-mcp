@@ -2,13 +2,29 @@
   Registers the cc server and tunnel watchdogs as AtLogOn Scheduled Tasks for one environment (idempotent; replaces same-named tasks),
   pointing at the DEPLOYED copy's scripts so a redeploy takes effect on the next restart.
 
-    .\scripts\install-tasks.ps1 -Environment test [-Start]
+    .\scripts\install-tasks.ps1 -Environment test [-Role hub|client] [-Start]
+
+  -Role (REQ-D027, helm-host-kit SI-44): hub (the default) registers the server and tunnel tasks. client registers none and
+  removes this environment's server and tunnel tasks if they exist: a client copy serves nothing and is used only for its
+  code and browser profiles on this host (for example by helm-page-backups).
 #>
-param([Parameter(Mandatory = $true)][ValidateSet("production", "test")][string]$Environment, [switch]$Start)
+param([Parameter(Mandatory = $true)][ValidateSet("production", "test")][string]$Environment, [ValidateSet("hub", "client")][string]$Role = "hub", [switch]$Start)
 $ErrorActionPreference = "Stop"
 $base = Join-Path $env:LOCALAPPDATA "HELM\connector-connector-mcp"
 $deploy = Join-Path $base "deploy\$Environment"
 $prefix = if ($Environment -eq "production") { "cc-mcp" } else { "cc-mcp-test" }
+if ($Role -eq "client") {
+    foreach ($kind in "Server", "Tunnel") {
+        $name = "$prefix $kind"
+        if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
+            Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+            Unregister-ScheduledTask -TaskName $name -Confirm:$false
+            Write-Host "Removed '$name' (client role: serves nothing)."
+        }
+    }
+    Write-Host "Client role: no server or tunnel task registered for $Environment."
+    return
+}
 foreach ($kind in "Server", "Tunnel") {
     $script = Join-Path $deploy ("scripts\run-{0}.ps1" -f $kind.ToLower())
     if (-not (Test-Path $script)) { throw "$script not found: deploy first (node scripts\deploy.mjs $Environment)" }
