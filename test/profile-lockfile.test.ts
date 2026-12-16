@@ -2,11 +2,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { chromium } from "patchright";
 import { describe, expect, it } from "vitest";
 import { launchChrome, shutdownChrome } from "../src/browser/chrome.js";
 import { cloneProfile, profileInUse, windowsLockfileHeld } from "../src/browser/profile.js";
 
-const CHROME = process.env.CC_TEST_CHROME;
+/** CC_TEST_CHROME, else patchright's own Chromium when it is installed, so the change gate runs this case on its host. */
+const CHROME = process.env.CC_TEST_CHROME ?? [chromium.executablePath()].find((p) => fs.existsSync(p));
 const tmp = (p: string) => fs.mkdtempSync(path.join(os.tmpdir(), p));
 
 describe("REQ-D032 a master that a running Chrome has open is refused every time", () => {
