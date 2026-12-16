@@ -111,7 +111,7 @@ describe("cc threads names the account it read (issue #81)", () => {
 
 describe.skipIf(!CHROME)("cc threads (real Chromium, fake claude.ai/code)", () => {
   it("reads every page of a paged list, reports status per thread, the cookie by name only, one browser, and never writes", async () => {
-    await setup(9560, true);
+    await setup(9860, true);
     const rep = await runThreads({ open, spec: specFor("/code") });
     expect(rep.blocker).toBeUndefined();
     expect(rep.ok).toBe(true);
@@ -134,14 +134,14 @@ describe.skipIf(!CHROME)("cc threads (real Chromium, fake claude.ai/code)", () =
   }, 90_000);
 
   it("says plainly when the clearance cookie is absent from the saved master", async () => {
-    await setup(9570, false);
+    await setup(9870, false);
     const rep = await runThreads({ open, spec: specFor("/code") });
     expect(rep.cloudflare.inMasterProfile).toBe(false);
     expect(formatReport(rep).join("\n")).toContain("ABSENT");
   }, 90_000);
 
   it("does not call a list complete when the paging button never goes away", async () => {
-    await setup(9580, true);
+    await setup(9880, true);
     const rep = await runThreads({ open, spec: specFor("/stuck/code") });
     expect(rep.ok).toBe(false);
     expect(rep.list.complete, JSON.stringify(rep.blocker ?? null)).toBe("no"); // a blocker here means the run never read the list
@@ -149,7 +149,7 @@ describe.skipIf(!CHROME)("cc threads (real Chromium, fake claude.ai/code)", () =
   }, 90_000);
 
   it("reports a human-check page and stops, reading nothing", async () => {
-    await setup(9590, true);
+    await setup(9890, true);
     const rep = await runThreads({ open, spec: specFor("/challenge/code") });
     expect(rep.ok).toBe(false);
     expect(rep.blocker?.kind).toBe("human-check");
@@ -157,21 +157,21 @@ describe.skipIf(!CHROME)("cc threads (real Chromium, fake claude.ai/code)", () =
   }, 60_000);
 
   it("reports a sign-in loss and stops", async () => {
-    await setup(9600, true);
+    await setup(9900, true);
     const rep = await runThreads({ open, spec: specFor("/signedout/code") });
     expect(rep.blocker?.kind).toBe("signed-out");
     expect(rep.ok).toBe(false);
   }, 60_000);
 
   it("reports a page with no thread rows (page drift) instead of an empty success", async () => {
-    await setup(9610, true);
+    await setup(9910, true);
     const rep = await runThreads({ open, spec: specFor("/empty/code") });
     expect(rep.blocker?.kind).toBe("list-not-found");
     expect(rep.ok).toBe(false);
   }, 60_000);
 
   it("closes its browser and frees its lane on every path", async () => {
-    await setup(9620, true);
+    await setup(9920, true);
     let closed = 0;
     const counting = async () => { const s = await open(); const c = s.close.bind(s); s.close = async () => { closed++; await c(); }; return s; };
     await runThreads({ open: counting, spec: specFor("/challenge/code") });
@@ -182,7 +182,7 @@ describe.skipIf(!CHROME)("cc threads (real Chromium, fake claude.ai/code)", () =
 
 describe.skipIf(!CHROME)("cc threads never waits for a renewal or for another read (v0.2.8)", () => {
   it("runs while a renewal lock is held and while another read runs, and every run completes", async () => {
-    await setup(9630, true);
+    await setup(9930, true);
     const lockDir = tmp("cc-locks-");
     process.env.CC_LOCK_DIR = lockDir;
     fs.writeFileSync(path.join(lockDir, "some-connector.lock"), String(process.pid)); // a live renewal lock: reads no longer care
