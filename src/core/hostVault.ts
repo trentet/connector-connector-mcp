@@ -2,15 +2,15 @@
 /**
  * REQ-D033 (owner's ASK-3 answer, 2026-12-16 04:50:28 UTC: build the hub route): a client install (HELM_ROLE=client,
  * REQ-D027) has no bw serve of its own. It reads the vault entries it is allowed through the hub's POST /host/items
- * (vault-mcp ACCT-V14), signing each request with this host's own Ed25519 key (HELM_HOST_KEY_FILE, a file the host
- * kit keeps on this host, not a secret Connector Connector holds or generates). The hub sends only the labels its
+ * (the vault ACCT-V14 route), signing each request with this host's own Ed25519 key (HELM_HOST_KEY_FILE, a file the host
+ * kit keeps on this host, not a secret this server holds or generates). The hub sends only the labels its
  * registry lists for HELM_HOST_LABEL. A client never writes the vault: every write is refused here, before any call.
  * Nothing in this module logs or returns a value to a tool result.
  */
 import { createPrivateKey, randomBytes, sign } from "node:crypto";
 import fs from "node:fs";
 
-/** One entry as the hub returns it (vault-mcp readItemForHost). */
+/** One entry as the hub returns it (the vault's readItemForHost). */
 export interface HostItem {
   label: string;
   username: string | null;
