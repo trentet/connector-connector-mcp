@@ -81,12 +81,37 @@ function copyEntry(from: string, to: string): boolean {
   return true;
 }
 
-/** Copy the master's sign-in state into a fresh user-data-dir (under the master lock, so no merge is mid-write). */
+/** Error codes Windows gives for a file another process holds open without sharing (a running Chrome's cookie database). */
+const BUSY_CODES = new Set(["EBUSY", "EPERM", "EACCES"]);
+/** How long a clone keeps retrying a busy master file (REQ-D028): Windows releases a Chrome's files a moment after it exits. */
+export function cloneBusyWaitMs(): number {
+  const n = Number(process.env.CC_CLONE_BUSY_WAIT_MS);
+  return Number.isFinite(n) && n >= 0 ? n : 5000;
+}
+const inUse = (master: string, why: string) => new Error(`master profile ${master} is in use by a running Chrome (${why}). cc needs a COLD master (nothing running on it); use cc's own master profile (CC_BROWSER_MASTER, default <helm base>/browser-master); see README "Full walkthrough, step 1 to done"`);
+
+/**
+ * Copy the master's sign-in state into a fresh user-data-dir (under the master lock, so no merge is mid-write).
+ * REQ-D028: on Windows a running Chrome may hold the cookie database while its lockfile check reads free, and a Chrome that
+ * has just exited releases its files a moment later. A copy that meets a busy file is retried, whole, for up to
+ * cloneBusyWaitMs(); a file still busy after that is a master in use, refused with the COLD master error.
+ */
 export async function cloneProfile(master: string, dest: string): Promise<void> {
   if (!fs.existsSync(master)) throw new Error(`master profile ${master} does not exist; run "cc browser seed" first (README "Full walkthrough, step 1 to done")`);
-  await withMasterLock(master, () => {
-    if (profileInUse(master)) throw new Error(`master profile ${master} is in use by a running Chrome. cc needs a COLD master (nothing running on it); use cc's own master profile (CC_BROWSER_MASTER, default <helm base>/browser-master); see README "Full walkthrough, step 1 to done"`);
-    for (const e of CLONE_ENTRIES) copyEntry(path.join(master, e), path.join(dest, e));
+  await withMasterLock(master, async () => {
+    if (profileInUse(master)) throw inUse(master, "its lockfile is held");
+    const deadline = Date.now() + cloneBusyWaitMs();
+    for (;;) {
+      try {
+        for (const e of CLONE_ENTRIES) copyEntry(path.join(master, e), path.join(dest, e));
+        return;
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code ?? "";
+        if (!BUSY_CODES.has(code)) throw err;
+        if (Date.now() >= deadline) throw inUse(master, `${code} copying its files`);
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
   });
 }
 

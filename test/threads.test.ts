@@ -144,7 +144,7 @@ describe.skipIf(!CHROME)("cc threads (real Chromium, fake claude.ai/code)", () =
     await setup(9580, true);
     const rep = await runThreads({ open, spec: specFor("/stuck/code") });
     expect(rep.ok).toBe(false);
-    expect(rep.list.complete).toBe("no");
+    expect(rep.list.complete, JSON.stringify(rep.blocker ?? null)).toBe("no"); // a blocker here means the run never read the list
     expect(rep.list.notes.join(" ")).toMatch(/paging button was still offered/);
   }, 90_000);
 
