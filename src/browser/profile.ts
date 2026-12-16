@@ -31,14 +31,20 @@ const LOCK_FILE = "cc-master.lock";
 const LOCK_STALE_MS = 5 * 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const pidAlive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; } };
+/**
+ * REQ-D032: Chrome holds <dir>\lockfile for as long as it runs, opened for writing with read sharing only (and deleted when it
+ * closes). A read-only open therefore succeeds even while Chrome runs; only an open for writing is refused (EBUSY), so the check
+ * opens it for writing. A lockfile left behind by a crash is held by no one and opens: that master is cold.
+ */
+export function windowsLockfileHeld(f: string): boolean {
+  if (!fs.existsSync(f)) return false;
+  try { fs.closeSync(fs.openSync(f, "r+")); return false; } catch (e) { return (e as NodeJS.ErrnoException).code !== "ENOENT"; }
+}
 /** True when a Chrome is running on this user-data-dir (so it is not a cold master). */
 export function profileInUse(dir: string): boolean {
   try {
     if (process.platform === "win32") {
-      // Chrome keeps <dir>\lockfile open with no sharing for as long as it runs.
-      const f = path.join(dir, "lockfile");
-      if (!fs.existsSync(f)) return false;
-      try { fs.closeSync(fs.openSync(f, "r")); return false; } catch { return true; }
+      return windowsLockfileHeld(path.join(dir, "lockfile"));
     }
     const link = path.join(dir, "SingletonLock"); // symlink "<host>-<pid>"
     const target = fs.readlinkSync(link);

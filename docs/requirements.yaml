@@ -1612,3 +1612,25 @@ requirements:
   files: [package.json, package-lock.json, test/patchright-floating.test.ts]
   tools: []
   decision: {quote: "Ideally, any automated task or reoccurring task, must be designed in such a way that it will not be disrupted by other things going on in the same environment that that is in.", at: '2026-12-05 06:05 UTC', source: "the owner's message in the HELM rules channel; the version choice is Claude-assigned", from: REQ-U024}
+- id: REQ-D032
+  kind: derived
+  status: decided
+  title: A master that a running Chrome has open is refused every time, by its lockfile alone
+  text: >
+    Derived from REQ-U024 (5 Dec 2026, a task must not be disrupted by other things going on in the same environment).
+    On Windows Chrome holds <dir>\lockfile for as long as it runs, opened for writing with read sharing only. cc opened it
+    read-only, which Chrome allows, so the check read every running master as free and the refusal came only when the copy
+    met a busy cookie file, which Chrome opens later and not always: in the full run of 5db323f on KNOTTYAI-PC (16 Dec 2026,
+    05:21 UTC) test/browser-concurrency.test.ts copied a live master instead of refusing it, and passed 3 of 3 times alone.
+    Measured on KNOTTYAI-PC the same night with Chrome for Testing running headless on a fresh profile: lockfile present,
+    read-only open succeeds, open for writing fails with EBUSY, and the lockfile is gone after Chrome exits. cc now opens the
+    lockfile for writing. A lockfile that no process holds reads as free.
+  acceptance:
+  - {id: REQ-D032.AC1, text: "While a Chrome runs on a master, the in-use check reads it as held every time and the clone is refused before any file is copied, with no retry on busy files."}
+  - {id: REQ-D032.AC2, text: "A lockfile that no process holds, or no lockfile, reads as free."}
+  test_cases:
+  - {id: TC-D032-01, ac: REQ-D032.AC1, kind: positive, test: "test/profile-lockfile.test.ts > TC-D032-01 a running Chrome's lockfile reads as held, and the clone is refused before any file is copied"}
+  - {id: TC-D032-02, ac: REQ-D032.AC2, kind: negative, test: "test/profile-lockfile.test.ts > TC-D032-02 a lockfile that no process holds (left by a crash) and a missing lockfile read as free"}
+  files: [src/browser/profile.ts, test/profile-lockfile.test.ts]
+  tools: []
+  decision: {quote: "Ideally, any automated task or reoccurring task, must be designed in such a way that it will not be disrupted by other things going on in the same environment that that is in.", at: '2026-12-05 06:05 UTC', source: "the owner's message in the HELM rules channel; the method (open for writing) is Claude-assigned from the measurement", from: REQ-U024}
