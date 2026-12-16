@@ -1,4 +1,4 @@
-// @reqs ACCT-C11 ACCT-C12 ACCT-C13
+// @reqs ACCT-C11 ACCT-C12 ACCT-C13 REQ-D033
 /**
  * Direct client for the Bitwarden CLI local REST API (`bw serve`) -- NOT the vault connector's MCP tools.
  * Resolved INSIDE this process so a secret never enters an MCP tool result / calling session context.
@@ -7,6 +7,7 @@
 import { METHOD_FIELD, METHOD_SOURCE_FIELD, OPTIONS_PREFIX, normSite, parseSite, siteNotes, type SignInStore } from "./signInMethod.js";
 import { entryMatchesService, type VaultLoginRef } from "./accountChoice.js";
 import { normAccount } from "./accountRegistry.js";
+import { ClientWriteError, isClient, readHostItem, readHostItems } from "./hostVault.js";
 
 const BASE_URL = () => process.env.BW_SERVE_URL || "http://127.0.0.1:8087";
 
@@ -21,6 +22,12 @@ async function bwFetch(path: string, method = "GET", payload?: unknown): Promise
 export interface VaultCredential { username?: string; password?: string; signInMethod?: string }
 
 export async function getCredential(label: string): Promise<VaultCredential | undefined> {
+  if (isClient()) {
+    // REQ-D033: a client reads through the hub's signed host route, never a bw serve of its own.
+    const it = await readHostItem(label);
+    if (!it) return undefined;
+    return { username: it.username ?? undefined, password: it.password ?? undefined, ...(it.sign_in_method ? { signInMethod: it.sign_in_method } : {}) };
+  }
   const list = (await bwFetch("/list/object/items")) as { data?: { id: string; name: string }[] } | { id: string; name: string }[];
   const items = Array.isArray(list) ? list : (list?.data ?? []);
   const matches = items.filter((i) => i.name === label);
@@ -36,6 +43,16 @@ export async function getCredential(label: string): Promise<VaultCredential | un
 export async function listVaultLogins(account: string, service: string): Promise<VaultLoginRef[]> {
   const want = normAccount(account);
   if (!want) return [];
+  if (isClient()) {
+    const out: VaultLoginRef[] = [];
+    for (const it of await readHostItems()) {
+      if (normAccount(it.username) !== want) continue;
+      const hosts = it.uris.map((raw) => { try { return new URL(raw.includes("://") ? raw : "https://" + raw).hostname; } catch { return ""; } }).filter(Boolean);
+      if (!entryMatchesService(it.label, hosts, service)) continue;
+      out.push({ label: it.label, ...(it.sign_in_method ? { method: it.sign_in_method.trim().toLowerCase() } : {}) });
+    }
+    return out;
+  }
   const list = (await bwFetch("/list/object/items")) as { data?: { name?: string; login?: { username?: string | null; uris?: { uri?: string | null }[] | null }; fields?: { name?: string | null; value?: string | null }[] | null }[] } | { name?: string; login?: { username?: string | null; uris?: { uri?: string | null }[] | null }; fields?: { name?: string | null; value?: string | null }[] | null }[];
   const items = Array.isArray(list) ? list : (list?.data ?? []);
   const out: VaultLoginRef[] = [];
@@ -63,6 +80,10 @@ export async function listVaultLogins(account: string, service: string): Promise
  * Resolved INSIDE this process and only ever typed into Google's own page; never returned by a tool, never logged.
  */
 export async function getTotp(label: string): Promise<string | undefined> {
+  if (isClient()) {
+    const code = (await readHostItem(label))?.totp;
+    return code && /^\d{6,8}$/.test(code) ? code : undefined;
+  }
   const list = (await bwFetch("/list/object/items")) as { data?: { id: string; name: string }[] } | { id: string; name: string }[];
   const items = Array.isArray(list) ? list : (list?.data ?? []);
   const matches = items.filter((i) => i.name === label);
@@ -86,6 +107,7 @@ export async function waitForCredential(label: string, timeoutMs: number, pollMs
 
 /** Delete a one-time entry (e.g. an SMS code) after use. */
 export async function deleteCredential(label: string): Promise<boolean> {
+  if (isClient()) throw new ClientWriteError("delete");
   const list = (await bwFetch("/list/object/items")) as { data?: { id: string; name: string }[] } | { id: string; name: string }[];
   const items = Array.isArray(list) ? list : (list?.data ?? []);
   let n = 0;
@@ -108,6 +130,13 @@ async function listItems(): Promise<BwItem[]> {
 export const signInStore: SignInStore = {
   async readSite(site) {
     const name = OPTIONS_PREFIX + normSite(site);
+    if (isClient()) {
+      const it = await readHostItem(name);
+      if (!it) return undefined;
+      const r = parseSite(it.label, it.notes);
+      if (!r) throw new Error("the stored record is not well-formed");
+      return r;
+    }
     const same = (await listItems()).filter((i) => String(i.name ?? "").trim().toLowerCase() === name);
     if (same.length === 0) return undefined;
     if (same.length > 1) throw new Error(`${same.length} records for one site`);
@@ -116,6 +145,7 @@ export const signInStore: SignInStore = {
     return r;
   },
   async writeSite(rec) {
+    if (isClient()) throw new ClientWriteError("sign-in options");
     const name = OPTIONS_PREFIX + normSite(rec.site);
     const same = (await listItems()).filter((i) => String(i.name ?? "").trim().toLowerCase() === name);
     if (same.length > 1) throw new Error(`${same.length} records for one site`);
@@ -127,6 +157,7 @@ export const signInStore: SignInStore = {
     await bwFetch("/object/item", "POST", { type: 2, name, notes: siteNotes(rec), secureNote: { type: 0 }, favorite: false, folderId: null, organizationId: null, fields: [] });
   },
   async writeEntryMethod(label, method, source) {
+    if (isClient()) throw new ClientWriteError("sign-in method");
     const same = (await listItems()).filter((i) => i.name === label);
     if (same.length !== 1) throw new Error(same.length ? `${same.length} entries share the label` : "no entry with that label");
     const full = (await bwFetch(`/object/item/${same[0]!.id}`)) as BwItem;

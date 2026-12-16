@@ -1634,3 +1634,39 @@ requirements:
   files: [src/browser/profile.ts, test/profile-lockfile.test.ts]
   tools: []
   decision: {quote: "Ideally, any automated task or reoccurring task, must be designed in such a way that it will not be disrupted by other things going on in the same environment that that is in.", at: '2026-12-05 06:05 UTC', source: "the owner's message in the HELM rules channel; the method (open for writing) is Claude-assigned from the measurement", from: REQ-U024}
+- id: REQ-U030
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-12-16'
+  source: masters channel thread 9H94B7, 16 Dec 2026 04:50:28Z, cmsg_01PPPdgWYQ7rmpQP3g5hVkdo6536koSqhPmWXMx2cnTKzK (owner, verbatim, his answer to the question whether a second page-backup host should get the four accounts' vault entries through the hub, each request signed with that host's own key)
+  quotes:
+  - Yes, build the hub route (70%)
+  implemented_by: [REQ-D033]
+- id: REQ-D033
+  kind: derived
+  status: decided
+  title: A client install reads the vault through the hub's signed host route and never writes it
+  text: >
+    Derived from REQ-U030 and REQ-U029. With HELM_ROLE=client (REQ-D027) every vault read (a login, its authenticator
+    code, an account's logins for a service, a site's sign-in options record and the account authorization registry) is
+    one POST to the hub's /host/items (vault-mcp ACCT-V14) at VAULT_MCP_URL, whose exact body {host, ts, nonce, labels?}
+    is signed with the Ed25519 key in HELM_HOST_KEY_FILE for the host HELM_HOST_LABEL. The key file is this host's own,
+    made and kept by the host kit, not a secret Connector Connector holds or generates. The hub returns only the labels its
+    registry lists for that host; a label outside the list reads as absent. A client never calls bw serve and never
+    writes the vault: delete, sign-in options and sign-in method writes are refused before any request. The hub role
+    (HELM_ROLE unset or hub) is unchanged. VAULT_MCP_URL must be https (or 127.0.0.1 for tests): Claude-assigned, FOR HIS REVIEW.
+  acceptance:
+  - {id: REQ-D033.AC1, text: "Each request is the exact JSON body the hub checks, signed with this host's Ed25519 key, with a fresh nonce and the current time; a key of any other type is refused."}
+  - {id: REQ-D033.AC2, text: "In the client role every vault read comes from the hub's host route and bw serve is never called; a label outside the host's list reads as absent and a hub error is raised."}
+  - {id: REQ-D033.AC3, text: "In the client role every vault write is refused before any request is sent."}
+  - {id: REQ-D033.AC4, text: "With HELM_ROLE unset or hub, the reads go to bw serve as before and the host route is not called."}
+  test_cases:
+  - {id: TC-D033-01, ac: REQ-D033.AC1, kind: positive, test: "test/host-vault.test.ts > TC-D033-01 each request is the exact body the hub checks, signed with this host's own key, with a fresh nonce"}
+  - {id: TC-D033-02, ac: REQ-D033.AC2, kind: positive, test: "test/host-vault.test.ts > TC-D033-02 in the client role the login, its code, the account's logins, the site record and the registry all come from the hub, and bw serve is never called"}
+  - {id: TC-D033-03, ac: REQ-D033.AC3, kind: negative, test: "test/host-vault.test.ts > TC-D033-03 a client never writes the vault: every write is refused before any request is sent"}
+  - {id: TC-D033-04, ac: REQ-D033.AC2, kind: negative, test: "test/host-vault.test.ts > TC-D033-04 a label outside this host's list reads as absent, a hub error is raised, and a missing setting names itself"}
+  - {id: TC-D033-05, ac: REQ-D033.AC4, kind: negative, test: "test/host-vault.test.ts > TC-D033-05 the hub role is unchanged: with HELM_ROLE unset or hub the reads go to bw serve, not the host route"}
+  files: [src/core/hostVault.ts, src/core/vaultClient.ts, src/core/accountRegistry.ts, test/host-vault.test.ts]
+  tools: [cc_run]
+  decision: {quote: "Yes, build the hub route (70%)", at: '2026-12-16 04:50:28 UTC', source: "the owner's answer in the masters channel thread 9H94B7", from: REQ-U030}
