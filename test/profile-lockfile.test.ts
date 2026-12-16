@@ -15,7 +15,7 @@ describe("REQ-D032 a master that a running Chrome has open is refused every time
     process.env.CC_CHROME_PATH = CHROME;
     process.env.CC_CHROME_EXTRA_ARGS = "--headless=new --no-sandbox --disable-gpu";
     process.env.CC_CLONE_BUSY_WAIT_MS = "0"; // no retry on a busy cookie file: only the lockfile check may refuse
-    const l = await launchChrome(master, 9590);
+    const l = await launchChrome(master, 9700);
     try {
       for (let i = 0; i < 10; i++) expect(profileInUse(master)).toBe(true);
       const dest = tmp("cc-d032-dest-");
