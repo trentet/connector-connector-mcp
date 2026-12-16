@@ -60,7 +60,7 @@ beforeAll(async () => {
   await new Promise<void>((r) => loopback.listen(0, "127.0.0.1", r));
   loopbackBase = `http://127.0.0.1:${(loopback.address() as AddressInfo).port}/`;
 });
-afterAll(async () => { server?.close(); loopback?.close(); await browser?.close(); });
+afterAll(async () => { server?.close(); loopback?.close(); await browser?.close(); }, 60_000); // REQ-D030
 
 const spec = (): ConsentSpec => ({ ...loadConsentSpec(), googleHosts: ["127.0.0.1"], limits: { ...loadConsentSpec().limits, settleMs: 60, overallTimeoutMs: 30_000, maxSteps: 12, twoFaGraceMs: 600 } });
 const authUrl = (who?: string) => `${base}/o/oauth2/v2/auth?redirect_uri=${encodeURIComponent(loopbackBase)}&state=st-1${who ? `&who=${encodeURIComponent(who)}` : ""}`;

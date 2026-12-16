@@ -58,7 +58,7 @@ beforeAll(async () => {
   await new Promise<void>((r) => claude.listen(0, "127.0.0.1", r));
   cBase = `http://localhost:${(claude.address() as AddressInfo).port}`;
 });
-afterAll(async () => { claude?.close(); google?.close(); await browser?.close(); });
+afterAll(async () => { claude?.close(); google?.close(); await browser?.close(); }, 60_000); // closing Chromium can take >10s while the full suite loads the host (REQ-D030)
 
 const gspec = (): ConsentSpec => ({ ...loadConsentSpec(), googleHosts: ["127.0.0.1"], limits: { ...loadConsentSpec().limits, settleMs: 60, maxSteps: 12, twoFaGraceMs: 600, sameUrlStreak: 4 } });
 const sspec = (): SignInSpec => ({ ...loadSignInSpec(), url: `${cBase}/login`, accountUrl: `${cBase}/api/account`, timeoutMs: 20_000, settleMs: 100 });
