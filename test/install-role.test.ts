@@ -35,7 +35,7 @@ describe("REQ-D027 hub and client switch", () => {
     const branch = script.slice(i, reg);
     expect(branch).toMatch(/Unregister-ScheduledTask -TaskName \$name -Confirm:\$false/);
     expect(branch).toMatch(/foreach \(\$kind in "Server", "Tunnel"\)/);
-    expect(branch).toMatch(/\n\s+return\n/);
+    expect(branch).toMatch(/\r?\n\s+return\r?\n/); // a Windows checkout has CRLF
     expect(branch).not.toMatch(/Start-ScheduledTask/);
   });
 });
