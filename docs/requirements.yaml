@@ -1481,3 +1481,48 @@ requirements:
   files: [src/adapters/chatgpt.ts, src/adapters/chatgptRefresh.ts, src/adapters/chatgptCatalog.ts, src/core/liveToolCatalog.ts, src/core/schemaFreshness.ts, src/core/toolSchema.ts, data/selectors/chatgpt.json, test/schema-freshness.test.ts, test/chatgpt-refresh.test.ts, test/chatgpt-catalog.test.ts, test/chatgpt-refresh-integration.test.ts, test/schema-transport-fixture.test.ts, src/adapters/chatgptSignIn.ts, test/chatgpt-signin-recovery.test.ts]
   tools: [cc_run]
   decision: {quote: "It's unacceptable for us to have outdated connectors on any platform", at: '2026-11-12', source: "GitHub issue #88, operator directive; bounded input-contract implementation FOR HIS REVIEW", from: REQ-U028}
+- id: REQ-U029
+  kind: user
+  status: decided
+  scope: universal
+  date: '2026-12-15'
+  source: masters channel, 15 Dec 2026 06:05:24Z, cmsg_014Zy66rpNt7oCoBxmzZ72TnAAeZ8FP17CLx7vyVL17XKV (owner, verbatim)
+  quotes:
+  - It is impossible to install a connector without making it bolt a hub and a client. The difference is a fucking switch.
+  implemented_by: [REQ-D027]
+- id: REQ-D027
+  kind: derived
+  status: decided
+  title: Hub and client chosen by one switch at install
+  text: helm-install.json gives roles (helm-host-kit SI-44) with env_var HELM_ROLE. The hub install is unchanged. A client
+    serves nothing (no tunnel, no port, no public check), holds no secret and generates none, registers no server or tunnel
+    task and removes any this environment had, and is checked with its own verify (the built cc command loads).
+  acceptance:
+  - id: REQ-D027.AC1
+    text: The contract's client role serves nothing, holds no secret, needs no cloudflared and has a verify step; the hub's tasks and secrets are unchanged.
+  - id: REQ-D027.AC2
+    text: install-tasks.ps1 takes -Role hub|client (hub by default); the client branch removes the server and tunnel tasks and registers none.
+  test_cases:
+  - id: TC-D027-01
+    ac: REQ-D027.AC1
+    kind: positive
+    test: test/install-role.test.ts > TC-D027-01 the contract names HELM_ROLE and a client that serves nothing, generates nothing and has its own verify
+  - id: TC-D027-02
+    ac: REQ-D027.AC1
+    kind: negative
+    test: 'test/install-role.test.ts > TC-D027-02 the hub install is unchanged: its tasks name no role, so an older host kit installs it as before'
+  - id: TC-D027-03
+    ac: REQ-D027.AC2
+    kind: positive
+    test: test/install-role.test.ts > TC-D027-03 install-tasks.ps1 takes -Role hub|client, hub by default
+  - id: TC-D027-04
+    ac: REQ-D027.AC2
+    kind: negative
+    test: test/install-role.test.ts > TC-D027-04 the client branch removes the server and tunnel tasks and returns before any is registered
+  files: [helm-install.json, scripts/install-tasks.ps1, test/install-role.test.ts]
+  tools: []
+  decision:
+    quote: It is impossible to install a connector without making it bolt a hub and a client. The difference is a fucking switch.
+    at: '2026-12-15'
+    source: masters channel, 15 Dec 2026 06:05:24Z
+    from: REQ-U029
