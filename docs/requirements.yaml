@@ -120,13 +120,14 @@ requirements:
 - id: REQ-G003
   kind: derived
   status: decided
-  title: GitHub merges into main only with a green cc/req-gate status, posted by a W540 service for same-repository pull requests only
+  title: GitHub merges into main only with a green cc/req-gate status, posted by a self-hosted service for same-repository pull requests only
   text: >
-    The repository is public (REQ-U017), so GitHub rulesets can enforce the gate. A W540 service (scripts/status-poster.mjs,
-    run by a scheduled task at logon through helm-host-kit's hidden launcher, E13) polls every open pull request, whatever its base branch. For a pull
+    The repository is public (REQ-U017), so GitHub rulesets can enforce the gate. A self-hosted service (scripts/status-poster.mjs,
+    run by a scheduled task at logon through helm-host-kit's hidden launcher, E13, on the one host that
+    trentet/helm-fleet-deployments inventory/components.json names for cc-req-gate-poster; it was the W540 until 6 Dec 2026) polls every open pull request, whatever its base branch. For a pull
     request whose head is a branch of trentet/connector-connector-mcp itself it checks the head commit once and posts the
     commit status cc/req-gate (pending while it runs, then success or failure). A pull request from a fork is never
-    fetched or run on the W540; its head gets the failure status "not run" at once. The check (scripts/change-gate.mjs)
+    fetched or run on the gate host; its head gets the failure status "not run" at once. The check (scripts/change-gate.mjs)
     runs, on a worktree of the head commit: (1) the requirement gate scripts/req_gate.py in pre-push mode over the pull
     request's commits (merge-base with main up to the head): commit messages, static ledger, code and test traceability
     and the diff checks of REQ-G001 and REQ-G002; (2) the full test suite as npm test runs it (check:hidden-launch, then

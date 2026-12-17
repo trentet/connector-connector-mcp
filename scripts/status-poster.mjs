@@ -1,9 +1,10 @@
-// status-poster.mjs (REQ-G003): the W540 service that posts the cc/req-gate commit status on pull request heads.
+// status-poster.mjs (REQ-G003): the self-hosted service that posts the cc/req-gate commit status on pull request heads.
 //   node scripts/status-poster.mjs --home <state folder> [--once] [--interval <seconds>]
 // Every interval: refresh this copy of main (the pinned gate), list every open pull request, whatever its base, and for each head:
 //   same-repository head without a final cc/req-gate status -> pending, run change-gate.mjs on a worktree, success/failure;
 //   fork head (or head repository gone) -> failure "not run" once; its code is never fetched or run (REQ-G003.AC6).
-// GitHub is reached through gh (logged in on the W540); the token never leaves gh. One log line per check (AC9).
+// It runs on whichever host trentet/helm-fleet-deployments inventory/components.json names for cc-req-gate-poster.
+// GitHub is reached through gh (logged in on that host); the token never leaves gh. One log line per check (AC9).
 // REQ-G004: every call it starts has a hard time limit, and it writes a heartbeat (heartbeat.json) before every call and every
 // idle wait, which its watchdog (scripts/run-req-gate-poster.ps1, scripts/poster-health.mjs) uses to restart a hung poster.
 import { execFileSync } from "node:child_process";
@@ -15,7 +16,7 @@ import { makeBeat } from "./poster-health.mjs";
 
 export const REPO = "trentet/connector-connector-mcp";
 export const STALE_MS = 30 * 60 * 1000;
-export const FORK_DESCRIPTION = "not run: fork pull requests never run on the self-hosted W540 gate; push the branch to trentet/connector-connector-mcp";
+export const FORK_DESCRIPTION = "not run: fork pull requests never run on the self-hosted gate; push the branch to trentet/connector-connector-mcp";
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** The hard limit of each kind of call the poster starts, in ms (REQ-G004.AC1). */
@@ -120,7 +121,7 @@ export function checkCommit({ pr, home, pinned, exec = sh, npmCli = join(dirname
     }
     // The committed bytes are checked as they are: no CRLF conversion (check:hidden-launch pins its own hash).
     git("config", "core.autocrlf", "false");
-    // Only this repository's own branches are fetched: never refs/pull/*, so a fork's code never reaches the W540.
+    // Only this repository's own branches are fetched: never refs/pull/*, so a fork's code never reaches the gate host.
     const f = git("fetch", "--quiet", "origin", "+refs/heads/main:refs/remotes/origin/main", `+refs/heads/${pr.head.ref}:refs/remotes/origin/${pr.head.ref}`);
     if (f.status !== 0) return fail("fetch", f);
     const has = git("cat-file", "-e", `${sha}^{commit}`);
@@ -165,7 +166,7 @@ export function cycle({ env = process.env, api = (p, o) => ghApi(p, o, execFileS
       done.push({ ...s, state: "failure" });
       continue;
     }
-    gh(`repos/${repo}/statuses/${s.sha}`, { method: "POST", body: { state: "pending", context: CONTEXT, description: "checking on the W540: req_gate, full test suite, changed-line coverage" } });
+    gh(`repos/${repo}/statuses/${s.sha}`, { method: "POST", body: { state: "pending", context: CONTEXT, description: "checking on the gate host: req_gate, full test suite, changed-line coverage" } });
     const report = check({ pr, home, pinned, exec: run, repo, beat });
     const status = statusFromReport(report);
     gh(`repos/${repo}/statuses/${s.sha}`, { method: "POST", body: status });
