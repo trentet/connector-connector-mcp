@@ -132,3 +132,50 @@ test('TC-G003-PIDREUSE-09 overlapping live identity rejects',()=>reject(x=>{cons
 test('TC-G003-PIDREUSE-10 reuse while any original member remains live rejects',()=>reject(x=>{const {a,b}=postJobReuse(x);x.native.rows.splice(-2);const p=x.native.rows.findIndex(r=>r.eventId==='2'&&r.processId===a.processId);const at=x.native.rows[p].eventAt;a.eventAt=a.createTime=b.createTime=at;b.eventAt=b.exitTime=at;x.native.rows.splice(p+1,0,a,b);},/reused native job PID/));
 test('TC-G003-PIDREUSE-11 unrelated reused PID wrong image at exit rejects',()=>reject(x=>postJobReuse(x).b.imageName='chrome.exe',/altered native stop/));
 test('TC-G003-PIDREUSE-12 missing stop for earlier job member still rejects',()=>reject(x=>{const {a}=postJobReuse(x);x.native.rows.splice(x.native.rows.findIndex(r=>r.eventId==='2'&&r.processId===a.processId),1);},/invalid native process start|reused native job PID/));
+
+
+// CP08 turn123 actual 30-minute retained capture: nine unrelated exact
+// non-cache starts had delayed (1.255-6.089s) stop notification times.
+// All fixture members must still satisfy the original strict bound.
+function delayedUnrelated(x){
+ const [a,b]=unrelatedStop(x,'chrome.exe','chrome.exe');
+ b.eventAt=dt(Date.parse(a.eventAt)+6100);
+ b.exitTime=dt(Date.parse(a.eventAt)+10);
+ return {a,b};
+}
+test('TC-G003-DELAY-01 accepts post-job exact unrelated delayed stop, retains event timestamp',()=>{
+ const x=input();const {a,b}=delayedUnrelated(x);
+ const v=normalize({...x,cacheRoot:x.reviewed.cacheRoot});
+ const pair=v.trace.rows.filter(r=>r.process.processSequence===a.processSequenceNumber);
+ assert.equal(pair.length,2);assert.equal(pair[1].atMs,Date.parse(b.eventAt));assert.equal(privileged(produce(x)),true);
+});
+test('TC-G003-DELAY-02 rejects delayed job stop',()=>reject(x=>{
+ const b=x.native.rows.at(-1);b.exitTime=dt(Date.parse(b.eventAt)-1001);b.createTime=dt(Date.parse(b.exitTime)-1);
+},/invalid native exit time/));
+test('TC-G003-DELAY-03 rejects delayed unmatched stop',()=>reject(x=>{delayedUnrelated(x);x.native.rows.splice(-2,1);},/invalid native exit time/));
+test('TC-G003-DELAY-04 rejects delayed altered precise creation',()=>reject(x=>{const {a,b}=delayedUnrelated(x);a.createTime=a.createTime.replace(/Z$/,'1000Z');b.createTime=b.createTime.replace(/Z$/,'2000Z');},/invalid native exit time/));
+test('TC-G003-DELAY-05 rejects delayed altered sequence',()=>reject(x=>{delayedUnrelated(x).b.processSequenceNumber='10000002';},/invalid native exit time/));
+test('TC-G003-DELAY-06 rejects delayed altered name',()=>reject(x=>{delayedUnrelated(x).b.imageName='wrong.exe';},/invalid native exit time/));
+test('TC-G003-DELAY-07 rejects delayed cached start',()=>reject(x=>{delayedUnrelated(x).a.imageName='C:\\cache\\chrome.exe';},/unattributed cache/));
+test('TC-G003-DELAY-08 rejects exit after native event',()=>reject(x=>{const {b}=delayedUnrelated(x);b.exitTime=dt(Date.parse(b.eventAt)+1);},/invalid native exit time/));
+test('TC-G003-DELAY-09 rejects delayed reused job PID',()=>reject(x=>{const {a,b}=postJobReuse(x);b.eventAt=dt(Date.parse(a.eventAt)+6100);},/invalid native exit time/));
+
+// Actual KPC turn123 four post-job unrelated start events were delayed
+// 1.578-3.977s; exact stop identity is mandatory before normalization.
+function delayedStart(x){
+ const [a,b]=unrelatedStop(x,'conhost.exe','conhost.exe');
+ a.eventAt=dt(Date.parse(a.createTime)+4000);b.eventAt=b.exitTime=dt(Date.parse(a.eventAt)+1);
+ return {a,b};
+}
+test('TC-G003-STARTDELAY-01 retains exact unrelated complete delayed start',()=>{
+ const x=input();const {a}=delayedStart(x);const v=normalize({...x,cacheRoot:x.reviewed.cacheRoot});
+ assert.equal(v.trace.rows.find(r=>r.process.processSequence===a.processSequenceNumber).atMs,Date.parse(a.eventAt));
+ assert.equal(privileged(produce(x)),true);
+});
+test('TC-G003-STARTDELAY-02 rejects delayed cache start',()=>reject(x=>delayedStart(x).a.imageName='C:\\cache\\conhost.exe',/invalid native process start/));
+test('TC-G003-STARTDELAY-03 rejects delayed job PID',()=>reject(x=>delayedStart(x).a.processId=x.jobReadback.rootPid,/invalid native process start/));
+test('TC-G003-STARTDELAY-04 rejects delayed prior job parent',()=>reject(x=>delayedStart(x).a.parentProcessId=x.jobReadback.rootPid,/invalid native process start/));
+test('TC-G003-STARTDELAY-05 refuses missing exact stop',()=>reject(x=>{delayedStart(x);x.native.rows.pop();},/no exact completed lifecycle/));
+test('TC-G003-STARTDELAY-06 rejects changed stop name',()=>reject(x=>delayedStart(x).b.imageName='wrong.exe',/altered delayed/));
+test('TC-G003-STARTDELAY-07 rejects one precise creation tick change',()=>reject(x=>{const {a,b}=delayedStart(x);a.createTime=a.createTime.replace(/Z$/,'1000Z');b.createTime=b.createTime.replace(/Z$/,'2000Z');},/altered delayed/));
+test('TC-G003-STARTDELAY-08 rejects event later than measured end',()=>reject(x=>{const {b}=delayedStart(x);b.eventAt=dt(Date.parse(x.native.endedAt)+1);},/ordering/));

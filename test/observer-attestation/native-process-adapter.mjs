@@ -69,7 +69,7 @@ export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baseli
     jobReadback.totalAssigned!==jobReadback.observedPids.length||jobReadback.activeAtEnd!==0||jobReadback.limitTerminated!==0||jobReadback.breakawayAllowed!==false||jobReadback.assignmentVerified!==true)fail('actual job accounting not complete');
  const rootPid=pid(jobReadback.rootPid), jobPids=new Set(jobReadback.observedPids.map(pid));
  if(jobPids.size!==jobReadback.observedPids.length||!jobPids.has(rootPid))fail('duplicate or missing job PID');
- const active=new Map(),all=new Map(),members=new Map(),sessions=new Map(),exited=new Set(),reusedOutsideJob=new Set(),rows=[];
+ const active=new Map(),all=new Map(),creationEvidence=new Map(),members=new Map(),sessions=new Map(),exited=new Set(),reusedOutsideJob=new Set(),delayedUnrelatedStarts=new Set(),rows=[];
  let last=requestedMs,lastJobExitAt=-1;
  const isMember=p=>p!=null&&members.has(p.pid)&&k(members.get(p.pid))===k(p);
  for(const r of native.rows){
@@ -80,10 +80,21 @@ export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baseli
    last=atMs;
    const id=k(process);
    if(r.eventId==='1'){
-      if(process.createdMs<requestedMs||atMs-process.createdMs>1000||active.has(process.pid)||all.has(id)||r.exitTime!=='')fail('invalid native process start');
+      if(process.createdMs<requestedMs||active.has(process.pid)||all.has(id)||r.exitTime!=='')fail('invalid native process start');
       const parentPid=pid(r.parentProcessId),sessionId=pid(r.sessionId),image=resolveNativeImage(r.imageName,native.driveMap);
       if(parentPid===process.pid)fail('self parent');
       const parent=active.get(parentPid)?.process??null;
+      // Kernel notification latency for a completely unrelated, post-job
+      // generation is distinct from its actual process creation timestamp.
+      // Retain the real timestamps; require its exact complete lifecycle.
+      if(atMs-process.createdMs>1000){
+         if(jobPids.has(process.pid)||jobPids.has(parentPid)||isMember(parent)||
+            within(image,cache)||members.size!==jobPids.size||
+            [...members.values()].some(x=>!exited.has(k(x)))||
+            lastJobExitAt<0||process.createdMs<=lastJobExitAt)
+           fail('invalid native process start');
+         delayedUnrelatedStarts.add(id);
+      }
       if(jobPids.has(process.pid)&&members.has(process.pid)){
          // Windows may recycle a numeric PID during the full post-job security
          // observation. Only after EVERY independently accounted job identity
@@ -102,15 +113,30 @@ export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baseli
       }else if(isMember(parent))fail('native descendant escaped actual job');
       if(within(image,cache)&&!isMember(process))fail('unattributed cache process in native trace');
       const row={kind:'start',atMs,process,parent,path:image};
-      active.set(process.pid,row);all.set(id,row);if(atMs>=startedMs)rows.push(row);
+      active.set(process.pid,row);all.set(id,row);creationEvidence.set(id,r.createTime);if(atMs>=startedMs)rows.push(row);
       // sessionId is required native data even though the guard's protected identity
       // verification binds the session independently of the process-event schema.
       if(!nat(sessionId))fail('invalid native session');
    }else{
       if(r.parentProcessId!==''||r.sessionId!==''||!r.exitTime)fail('unexpected native stop shape');
       const exitMs=ms(r.exitTime);
-      if(exitMs<process.createdMs||exitMs>atMs||atMs-exitMs>1000)fail('invalid native exit time');
+      if(exitMs<process.createdMs||exitMs>atMs)fail('invalid native exit time');
       const start=active.get(process.pid);
+      // The actual ETW event timestamp can trail an unrelated process's
+      // ExitTime. Keep both native times and the complete event stream; never
+      // backdate or omit an event. Only an already observed, fully identified,
+      // non-cache process begun after ALL job identities exited may have a
+      // delayed notification. Unknown/pretrace, job/reused job PID, cache,
+      // mismatched creation/sequence/name and pre-exit notifications retain
+      // the strict original one-second bound.
+      if(atMs-exitMs>1000){
+         if(!start||k(start.process)!==id||jobPids.has(process.pid)||within(start.path,cache)||
+            !r.imageName||norm(path.win32.basename(start.path))!==norm(r.imageName.trim())||
+            members.size!==jobPids.size||[...members.values()].some(x=>!exited.has(k(x)))||
+            lastJobExitAt<0||process.createdMs<=lastJobExitAt||exitMs<lastJobExitAt||
+            isMember(start.parent)||exactTicks(creationEvidence.get(id))!==exactTicks(r.createTime))
+           fail('invalid native exit time');
+      }
       if(!start){
          // A pretrace process may exit during the window. A clean actual cache baseline
          // excludes pre-existing cache processes; any supplied cache image or job PID
@@ -133,6 +159,10 @@ export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baseli
          continue;
       }
       if(k(start.process)!==id||exited.has(id))fail('altered native stop identity');
+      if(delayedUnrelatedStarts.has(id)&&(!r.imageName||
+         norm(path.win32.basename(start.path))!==norm(r.imageName.trim())||
+         exactTicks(creationEvidence.get(id))!==exactTicks(r.createTime)))
+         fail('altered delayed native start identity');
       if(r.imageName){
          const name=r.imageName.trim(), base=path.win32.basename(start.path);
          // Real KPC ETW stop ImageName reports 14 characters for some unrelated
@@ -148,6 +178,7 @@ export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baseli
  }
  if(members.size!==jobPids.size||[...members.values()].some(x=>!exited.has(k(x))))fail('job accounting does not match all native start/stop rows');
  if([...reusedOutsideJob].some(id=>!exited.has(id)))fail('reused native job PID has no exact completed unrelated lifecycle');
+ if([...delayedUnrelatedStarts].some(id=>!exited.has(id)))fail('delayed unrelated native start has no exact completed lifecycle');
  const job={id:jobReadback.id,breakawayAllowed:false,assignmentVerified:true,members:[...members.values()],activeAtEnd:[],totalAssigned:jobReadback.totalAssigned,totalExited:jobReadback.totalAssigned,limitTerminated:0};
  return {trace:{source:'windows-etw-kernel-process-job/v1',startedMs,endedMs,eventsLost:native.eventsLost,buffersLost:native.logBuffersLost+native.realtimeBuffersLost,rows},job,identities:members,sessions};
 }
