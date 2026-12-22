@@ -11,6 +11,7 @@ type Entry = {
   tier?: string;
   platforms?: string[];
   url?: { type?: string; value?: string };
+  urlByPlatform?: Record<string, { type: string; template: string; variables: Record<string, unknown> }>;
   auth?: { mode?: string; headerName?: string; headerValue?: { type?: string; path?: string; pattern?: string } };
 };
 const reg = JSON.parse(readFileSync(join(__dirname, "..", "registry", "connectors.json"), "utf8")) as { connectors: Entry[] };
@@ -19,21 +20,31 @@ const prod = byId("desktop-control") as Entry;
 const test = byId("desktop-control-test") as Entry;
 const hv = (e: Entry) => e.auth?.headerValue;
 
-// The directory every production connector hosted on KNOTTYAI-PC names its token under (a copy on the host cc runs on:
-// secrets.ts reads local files only).
+// Host-local token references; secrets.ts reads local files only.
 const HELM_BASE = "%LOCALAPPDATA%/HELM"; // helm-host-kit SI-02: the hub host's own folder, expanded where cc runs
 
 describe("REQ-D011 the production entry exists and is the production tier", () => {
-  it("TC-D011-01 exists once, tier production, Claude only, on the production host name", () => {
+  it("TC-D011-01 exists once, tier production, all three platforms, on the production address", () => {
     expect(reg.connectors.filter((c) => c.id === "desktop-control")).toHaveLength(1);
     expect(prod.tier).toBe("production");
-    expect(prod.platforms).toEqual(["claude"]);
+    expect(prod.platforms).toEqual(["claude", "chatgpt", "grok"]);
     expect(prod.url).toEqual({ type: "literal", value: "https://desktop.trentt.me/mcp" });
   });
-  it("TC-D011-02 sends the token in the x-api-key header (the only header the HTTP entry point accepts)", () => {
-    expect(prod.auth?.mode).toBe("header");
-    expect(prod.auth?.headerName).toBe("x-api-key");
-    expect(hv(prod)?.type).toBe("fileRegex");
+  it("TC-D011-02 uses the same environment-specific token source for the header and both query templates", () => {
+    for (const e of [prod, test]) {
+      expect(e.platforms).toEqual(["claude", "chatgpt", "grok"]);
+      expect(e.auth?.mode).toBe("header");
+      expect(e.auth?.headerName).toBe("x-api-key");
+      expect(hv(e)?.type).toBe("fileRegex");
+      expect(Object.keys(e.urlByPlatform ?? {}).sort()).toEqual(["chatgpt", "grok"]);
+      for (const platform of ["chatgpt", "grok"]) {
+        expect(e.urlByPlatform?.[platform]).toEqual({
+          type: "template",
+          template: e.url?.value + "?token={{queryToken}}",
+          variables: { queryToken: hv(e) },
+        });
+      }
+    }
   });
   it("TC-D011-03 has the same shape as the test entry apart from the environment (no field is missing or extra)", () => {
     expect(Object.keys(prod).sort()).toEqual(Object.keys(test).sort());
@@ -81,7 +92,7 @@ describe("REQ-D011 production never shares anything with test", () => {
     expect(text).not.toContain("desktop-test");
     expect(text).not.toContain('"tier":"test"');
   });
-  it("TC-D011-10 the test entry keeps its own test token file and host (the definition of production changes nothing of it)", () => {
+  it("TC-D011-10 the test entry keeps its own test token file and address and is on demand", () => {
     expect(test.tier).toBe("test");
     expect(hv(test)?.path).toBe(`${HELM_BASE}/desktop-control/test/secrets/token`);
     expect(test.url?.value).toBe("https://desktop-test.trentt.me/mcp");

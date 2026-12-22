@@ -1085,10 +1085,34 @@
       "id": "desktop-control-test",
       "name": "HELM Desktop Control TEST",
       "repo": "trentet/helm-desktop-control",
-      "description": "TEST environment of the desktop control connector (desktop-test.trentt.me, port 8861, on the W540): screen, pointer and keyboard control of the signed-in desktop with the step recorder and safety layer. Claude only: the HTTP entry point accepts only the x-api-key header, and ChatGPT and Grok need a token in the URL.",
+      "description": "TEST environment of the desktop control connector (desktop-test.trentt.me, port 8861): screen, pointer and keyboard control of the signed-in desktop with the step recorder and safety layer. Supports Claude, ChatGPT and Grok using the same authenticated endpoint.",
       "url": {
         "type": "literal",
         "value": "https://desktop-test.trentt.me/mcp"
+      },
+      "urlByPlatform": {
+        "chatgpt": {
+          "type": "template",
+          "template": "https://desktop-test.trentt.me/mcp?token={{queryToken}}",
+          "variables": {
+            "queryToken": {
+              "type": "fileRegex",
+              "path": "%LOCALAPPDATA%/HELM/desktop-control/test/secrets/token",
+              "pattern": "[0-9A-Za-z_-]+"
+            }
+          }
+        },
+        "grok": {
+          "type": "template",
+          "template": "https://desktop-test.trentt.me/mcp?token={{queryToken}}",
+          "variables": {
+            "queryToken": {
+              "type": "fileRegex",
+              "path": "%LOCALAPPDATA%/HELM/desktop-control/test/secrets/token",
+              "pattern": "[0-9A-Za-z_-]+"
+            }
+          }
+        }
       },
       "auth": {
         "mode": "header",
@@ -1100,7 +1124,9 @@
         }
       },
       "platforms": [
-        "claude"
+        "claude",
+        "chatgpt",
+        "grok"
       ],
       "tier": "test"
     },
@@ -1108,10 +1134,34 @@
       "id": "desktop-control",
       "name": "HELM Desktop Control",
       "repo": "trentet/helm-desktop-control",
-      "description": "PRODUCTION environment of the desktop control connector (desktop.trentt.me, port 8860): screen, pointer and keyboard control of the signed-in desktop with the step recorder and safety layer. Claude only: the HTTP entry point accepts only the x-api-key header, and ChatGPT and Grok need a token in the URL. Deployed from a release tag only.",
+      "description": "PRODUCTION environment of the desktop control connector (desktop.trentt.me, port 8860): screen, pointer and keyboard control of the signed-in desktop with the step recorder and safety layer. Supports Claude, ChatGPT and Grok using the same authenticated endpoint. Deployed from a release tag only.",
       "url": {
         "type": "literal",
         "value": "https://desktop.trentt.me/mcp"
+      },
+      "urlByPlatform": {
+        "chatgpt": {
+          "type": "template",
+          "template": "https://desktop.trentt.me/mcp?token={{queryToken}}",
+          "variables": {
+            "queryToken": {
+              "type": "fileRegex",
+              "path": "%LOCALAPPDATA%/HELM/desktop-control/production/secrets/token",
+              "pattern": "[0-9A-Za-z_-]+"
+            }
+          }
+        },
+        "grok": {
+          "type": "template",
+          "template": "https://desktop.trentt.me/mcp?token={{queryToken}}",
+          "variables": {
+            "queryToken": {
+              "type": "fileRegex",
+              "path": "%LOCALAPPDATA%/HELM/desktop-control/production/secrets/token",
+              "pattern": "[0-9A-Za-z_-]+"
+            }
+          }
+        }
       },
       "auth": {
         "mode": "header",
@@ -1123,7 +1173,9 @@
         }
       },
       "platforms": [
-        "claude"
+        "claude",
+        "chatgpt",
+        "grok"
       ],
       "tier": "production"
     },
