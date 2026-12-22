@@ -179,3 +179,56 @@ test('TC-G003-STARTDELAY-05 refuses missing exact stop',()=>reject(x=>{delayedSt
 test('TC-G003-STARTDELAY-06 rejects changed stop name',()=>reject(x=>delayedStart(x).b.imageName='wrong.exe',/altered delayed/));
 test('TC-G003-STARTDELAY-07 rejects one precise creation tick change',()=>reject(x=>{const {a,b}=delayedStart(x);a.createTime=a.createTime.replace(/Z$/,'1000Z');b.createTime=b.createTime.replace(/Z$/,'2000Z');},/altered delayed/));
 test('TC-G003-STARTDELAY-08 rejects event later than measured end',()=>reject(x=>{const {b}=delayedStart(x);b.eventAt=dt(Date.parse(x.native.endedAt)+1);},/ordering/));
+
+// Prospectively sampled new generations after independently completed job.
+// Never an access-denial fallback: the full loss-checked trace is already required.
+function postExitCensus(x){
+ const last=Date.parse(x.native.rows.at(-1).eventAt),bound=last+20,created=dt(bound+200).replace(/Z$/,'1234Z');
+ const start={eventId:'1',eventAt:dt(bound+201),processId:'7401',parentProcessId:'900',createTime:created,exitTime:'',processSequenceNumber:'740100',imageName:dev('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'),sessionId:'1'};
+ const stop={...start,eventId:'2',eventAt:dt(bound+410),exitTime:dt(bound+400),parentProcessId:'',sessionId:'',imageName:'chrome.exe'};
+ x.native.rows.push(start,stop);
+ x.native.pretraceBrowserInventory={source:'Win32_Process+OpenProcess/GetProcessTimes/QueryFullProcessImageNameW',startedAt:dt(last-6500),endedAt:dt(Date.parse(x.native.requestedAt)-100),rows:[]};
+ x.native.pretraceBrowserInventory.startedAt=dt(Date.parse(x.native.requestedAt)-300);
+ const item={pid:start.processId,createdAt:created.replace(/4Z$/,'0Z'),name:'chrome.exe',enumerationStartedAt:dt(bound+250),enumerationEndedAt:dt(bound+350),sampleAtMs:x.nativeSamples[1].atMs};
+ // CIM exposes microseconds; match only a unique exact microsecond bucket,
+ // with exact ETW sequence/start/stop and actual observed sample binding.
+ x.native.postExitCensus={source:'Win32_Process+full-kernel-trace/post-job-v1',jobExitUpperBoundMs:bound,observations:[item]};
+ return {start,stop,item,census:x.native.postExitCensus};
+}
+test('TC-G003-CENSUS-01 unique post-job new ordinary generation reaches both verifiers',()=>{const x=input();postExitCensus(x);assert.equal(privileged(produce(x)),true);});
+test('TC-G003-CENSUS-02 still-live ordinary generation with unique full start',()=>{const x=input();postExitCensus(x);x.native.rows.pop();assert.equal(privileged(produce(x)),true);});
+test('TC-G003-CENSUS-03 exact empty actual deferred census retains pretrace gate',()=>{const x=input();postExitCensus(x).census.observations=[];assert.equal(privileged(produce(x)),true);});
+test('TC-G003-CENSUS-04 missing start refuses',()=>reject(x=>{postExitCensus(x);x.native.rows.splice(-2);},/deferred census/));
+test('TC-G003-CENSUS-05 cache-path start refuses',()=>reject(x=>postExitCensus(x).start.imageName=dev('C:\\cache\\chrome.exe'),/unattributed cache/));
+test('TC-G003-CENSUS-06 wrong exact name refuses',()=>reject(x=>postExitCensus(x).item.name='chromium.exe',/deferred census/));
+test('TC-G003-CENSUS-07 a different microsecond refuses',()=>reject(x=>postExitCensus(x).item.createdAt=postExitCensusTime(x).replace('1230Z','1240Z'),/deferred census/));
+function postExitCensusTime(x){return x.native.postExitCensus.observations[0].createdAt;}
+test('TC-G003-CENSUS-08 job PID cannot qualify even after reuse',()=>reject(x=>{const {start,stop,item}=postExitCensus(x);start.processId=stop.processId=item.pid=x.jobReadback.rootPid;},/deferred census/));
+test('TC-G003-CENSUS-09 prior job parent cannot qualify',()=>reject(x=>postExitCensus(x).start.parentProcessId=x.jobReadback.rootPid,/deferred census/));
+test('TC-G003-CENSUS-10 before job completed refuses',()=>reject(x=>postExitCensus(x).census.jobExitUpperBoundMs=Date.parse(x.native.rows.at(-3).eventAt)-1,/deferred census/));
+test('TC-G003-CENSUS-11 pre-bound creation refuses',()=>reject(x=>{const {census,item}=postExitCensus(x);item.createdAt=dt(census.jobExitUpperBoundMs);},/deferred census/));
+test('TC-G003-CENSUS-12 no prior native handle inventory refuses',()=>reject(x=>{postExitCensus(x);delete x.native.pretraceBrowserInventory;},/deferred census/));
+test('TC-G003-CENSUS-13 loss refuses even with complete matching census',()=>reject(x=>{postExitCensus(x);x.native.eventsLost=1;},/lossy/));
+test('TC-G003-CENSUS-14 stop before actual enumeration refuses',()=>reject(x=>{const {stop,census}=postExitCensus(x);stop.exitTime=dt(census.jobExitUpperBoundMs+240);},/deferred census/));
+test('TC-G003-CENSUS-15 exact stop timestamp tick mismatch refuses',()=>reject(x=>postExitCensus(x).stop.createTime=postExitCensusTime(x).replace('1230Z','1235Z'),/deferred census/));
+test('TC-G003-CENSUS-16 unbound sample refuses',()=>reject(x=>postExitCensus(x).item.sampleAtMs++,/deferred census/));
+test('TC-G003-CENSUS-17 duplicate observed PID within one sample refuses',()=>reject(x=>{const {census,item}=postExitCensus(x);census.observations.push({...item});},/deferred census/));
+test('TC-G003-CENSUS-18 not a microsecond CIM observation refuses',()=>reject(x=>postExitCensus(x).item.createdAt=postExitCensusTime(x).replace('1230Z','1231Z'),/deferred census/));
+test('TC-G003-CENSUS-19 stop or trace coverage not fabricated',()=>reject(x=>postExitCensus(x).item.enumerationEndedAt=dt(Date.parse(x.native.endedAt)+1),/deferred census/));
+test('TC-G003-CENSUS-20 unknown extra observation fields reject rather than claim denial recovery',()=>reject(x=>postExitCensus(x).item.accessDenied=true,/deferred census/));
+test('TC-G003-CENSUS-21 repeated same live exact generation in different samples is valid',()=>{const x=input();const {census,item}=postExitCensus(x);x.native.rows.pop();const at=x.nativeSamples[2].atMs;census.observations.push({...item,enumerationStartedAt:dt(at-200),enumerationEndedAt:dt(at-100),sampleAtMs:at});assert.equal(privileged(produce(x)),true);});
+
+test('TC-G003-CENSUS-22 multiple exact kernel starts in same microsecond bucket refuse',()=>reject(x=>{
+ const {start,stop}=postExitCensus(x);
+ const intermediate={...stop,eventAt:start.eventAt,exitTime:start.eventAt};
+ const recycled={...start,processSequenceNumber:'740101',createTime:start.createTime.replace('1234Z','1235Z')};
+ const recycledStop={...stop,processSequenceNumber:recycled.processSequenceNumber,createTime:recycled.createTime};
+ x.native.rows.splice(-2,2,start,intermediate,recycled,recycledStop);
+},/deferred census/));
+test('TC-G003-CENSUS-23 full clean window must extend from protected job-zero bound',()=>reject(x=>{
+ const {census}=postExitCensus(x);census.observations=[];census.jobExitUpperBoundMs=Date.parse(x.finalAt)-1000;
+},/deferred census/));
+test('TC-G003-CENSUS-24 exact native stop may not be replaced by a different sequence',()=>reject(x=>postExitCensus(x).stop.processSequenceNumber='999999',/altered native stop/));
+test('TC-G003-CENSUS-25 enumeration cannot begin before prior actual sample',()=>reject(x=>{
+ const {item}=postExitCensus(x);item.sampleAtMs=x.nativeSamples[2].atMs;
+},/deferred census/));

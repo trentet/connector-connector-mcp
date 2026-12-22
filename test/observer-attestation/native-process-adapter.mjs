@@ -34,7 +34,7 @@ function checkMap(m){
 }
 export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baselineCache}){
  const nativeKeys=['source','requestedAt','startedAt','endedAt','eventsLost','logBuffersLost','realtimeBuffersLost','buffersWritten','driveMap','rows'];
- if((!exact(native,nativeKeys)&&!exact(native,[...nativeKeys,'pretraceBrowserInventory']))||
+ if((!exact(native,nativeKeys)&&!exact(native,[...nativeKeys,'pretraceBrowserInventory'])&&!exact(native,[...nativeKeys,'pretraceBrowserInventory','postExitCensus'])&&!exact(native,[...nativeKeys,'postExitCensus']))||
     native.source!=='Microsoft-Windows-Kernel-Process/22FB2CD6-0E7B-422B-A0C7-2FAD1FD0E716'||native.eventsLost!==0||native.logBuffersLost!==0||native.realtimeBuffersLost!==0||
     !nat(native.buffersWritten)||native.buffersWritten<1||!Array.isArray(native.rows)||!native.rows.length||native.rows.length>100000)fail('lossy or incomplete actual trace');
  checkMap(native.driveMap);
@@ -179,6 +179,61 @@ export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baseli
  if(members.size!==jobPids.size||[...members.values()].some(x=>!exited.has(k(x))))fail('job accounting does not match all native start/stop rows');
  if([...reusedOutsideJob].some(id=>!exited.has(id)))fail('reused native job PID has no exact completed unrelated lifecycle');
  if([...delayedUnrelatedStarts].some(id=>!exited.has(id)))fail('delayed unrelated native start has no exact completed lifecycle');
+ // Prospectively collected CIM census rows only after the protected job reports
+ // zero active processes. The independent full trace is mandatory already.
+ // This never recovers an OpenProcess denial or changes the pretrace/active gate.
+ // Every deferred row must be uniquely attributable to a new ordinary generation.
+ if(Object.hasOwn(native,'postExitCensus')){
+   const v=native.postExitCensus, bound=v?.jobExitUpperBoundMs;
+   const reject=()=>fail('unqualified deferred census');
+   if(!Object.hasOwn(native,'pretraceBrowserInventory')||
+      !exact(v,['source','jobExitUpperBoundMs','observations'])||
+      v.source!=='Win32_Process+full-kernel-trace/post-job-v1'||
+      !nat(bound)||bound<lastJobExitAt||bound>=endedMs||!Array.isArray(v.observations)||v.observations.length>4096)reject();
+   // CIM CreationDate has microsecond precision. Compare the exact bucket,
+   // never a +/- time tolerance, and require exactly one versioned kernel start.
+   // Exact 100ns ETW start/stop identity is independently enforced below.
+   const bucket=x=>exactTicks(x).slice(0,26);
+   const pids=new Set(),seen=new Set(),sampleWindows=new Map();
+   for(const o of v.observations){
+     if(!exact(o,['pid','createdAt','name','enumerationStartedAt','enumerationEndedAt','sampleAtMs'])||
+        !bareImage(o.name)||!browserLike(o.name)||!nat(o.sampleAtMs))reject();
+     const n=pid(o.pid),c=exactTicks(o.createdAt),b=exactTicks(o.enumerationStartedAt),e=exactTicks(o.enumerationEndedAt),bm=ms(o.enumerationStartedAt),em=ms(o.enumerationEndedAt);
+     // No deferred row from existing job/pretrace generation, no active-phase
+     // or retrospective identity. A recycled pretrace PID is allowed only if
+     // the new generation demonstrably started after job zero, not the prior one.
+     if(n===0||jobPids.has(n)||c.slice(26)!=='000Z'||ms(o.createdAt)<=bound||
+        bm<bound||e<b||c>e||em-bm>10000||o.sampleAtMs<em||o.sampleAtMs-em>10000||o.sampleAtMs>endedMs)reject();
+     const key=n+':'+o.sampleAtMs,window=b+'|'+e;
+     if(seen.has(key)||(sampleWindows.has(o.sampleAtMs)&&sampleWindows.get(o.sampleAtMs)!==window))reject();
+     seen.add(key);sampleWindows.set(o.sampleAtMs,window);pids.add(n);
+   }
+   const starts=new Map(),stops=new Map();
+   for(const r of native.rows){
+     const n=pid(r.processId);
+     if(!pids.has(n))continue;
+     if(r.eventId==='1'){
+       const key=n+':'+bucket(r.createTime),a=starts.get(key)??[];
+       a.push(r);starts.set(key,a);
+     }else{
+       const key=n+':'+seq(r.processSequenceNumber),a=stops.get(key)??[];
+       a.push(r);stops.set(key,a);
+     }
+   }
+   for(const o of v.observations){
+     const n=pid(o.pid),same=starts.get(n+':'+bucket(o.createdAt))??[];
+     if(same.length!==1)reject();
+     const start=same[0],c=exactTicks(start.createTime),generation={pid:n,createdMs:ms(start.createTime),processSequence:seq(start.processSequenceNumber)};
+     const image=resolveNativeImage(start.imageName,native.driveMap),stopsFor=stops.get(n+':'+generation.processSequence)??[];
+     if(!all.has(k(generation))||generation.createdMs<=bound||c>exactTicks(o.enumerationEndedAt)||ms(start.eventAt)>endedMs||
+        jobPids.has(pid(start.parentProcessId))||isMember(all.get(k(generation)).parent)||within(image,cache)||
+        norm(path.win32.basename(image))!==norm(o.name)||stopsFor.length>1)reject();
+     if(stopsFor.length===1){
+       const stop=stopsFor[0];
+       if(exactTicks(stop.createTime)!==c||exactTicks(stop.exitTime)<exactTicks(o.enumerationStartedAt)||!exited.has(k(generation)))reject();
+     }else if(exited.has(k(generation))||k(active.get(n)?.process??{})!==k(generation))reject();
+   }
+ }
  const job={id:jobReadback.id,breakawayAllowed:false,assignmentVerified:true,members:[...members.values()],activeAtEnd:[],totalAssigned:jobReadback.totalAssigned,totalExited:jobReadback.totalAssigned,limitTerminated:0};
  return {trace:{source:'windows-etw-kernel-process-job/v1',startedMs,endedMs,eventsLost:native.eventsLost,buffersLost:native.logBuffersLost+native.realtimeBuffersLost,rows},job,identities:members,sessions};
 }
@@ -195,6 +250,16 @@ export function produceObservedNativeEvidence({proof,reviewed,observed,native,jo
  if(b<trace.startedMs||b>launcher.createdMs||Math.abs(b-before)>1000||f>trace.endedMs||Math.abs(f-after)>1000||
    !nat(proof.after.windowMinutes)||f-lastExit<proof.after.windowMinutes*60000)
    fail('actual timestamped cache observations do not cover the full proof window');
+ if(native.postExitCensus){
+   const v=native.postExitCensus;
+   if(!Array.isArray(nativeSamples)||v.jobExitUpperBoundMs>f||f-v.jobExitUpperBoundMs<proof.after.windowMinutes*60000)
+     fail('unqualified deferred census: full actual post-job window unavailable');
+   for(const o of v.observations){
+     const matches=nativeSamples.map((q,i)=>q.atMs===o.sampleAtMs?i:-1).filter(i=>i>=0);
+     if(matches.length!==1||matches[0]===0||ms(o.enumerationStartedAt)<nativeSamples[matches[0]-1].atMs||o.sampleAtMs>f)
+       fail('unqualified deferred census: actual native safety sample binding');
+   }
+ }
  const {identity,sessionId,admin,launcherPid,launcherCreatedMs,browserPid,browserCreatedMs,...rest}=observed;
  return produceProcessEvidenceV2({proof,reviewed,observed:{...rest,launcher,browser},trace,job,baselineCache,finalCache,nativeSamples});
 }

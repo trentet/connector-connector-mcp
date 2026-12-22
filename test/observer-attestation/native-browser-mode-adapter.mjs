@@ -9,7 +9,7 @@ const fail=s=>{throw Error('NATIVE_BROWSER_MODE: '+s)};
 const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.toLowerCase()===b.toLowerCase();
 const sha=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 
-export function produceNativeBrowserModeEvidence({reviewedLaunch,launcherReadback,browserReadback,proof,native,jobReadback,baselineCache,baselineAt,finalCache,finalAt,nativeSamples,limitedToken}){
+export function produceNativeBrowserModeEvidence({reviewedLaunch,launcherReadback,browserReadback,proof,native,jobReadback,baselineCache,baselineAt,finalCache,finalAt,nativeSamples,limitedToken,lastJobExitUpperBoundMs}){
  const {planInput,cacheRoot,browser,identity,sessionId}=reviewedLaunch;
  const p=buildNativeModePlan(planInput), a=launcherReadback, b=browserReadback;
  if(!browser||browser.mode!==p.mode||!sha(browser.browserSha256)||!sha(browser.coreSha256)||typeof browser.patchrightVersion!=='string'||!browser.patchrightVersion||
@@ -18,6 +18,7 @@ export function produceNativeBrowserModeEvidence({reviewedLaunch,launcherReadbac
     a?.identity!==identity||a?.sessionId!==sessionId||a?.admin!==false||proof.before?.identity!==identity||proof.after?.identity!==identity||
     !b||b.identity!==identity||b.sessionId!==sessionId||!Number.isSafeInteger(b.observedAtMs)||!Number.isSafeInteger(b.createdMs)||!Number.isSafeInteger(b.pid))
     fail('reviewed host, mode, binary, core, flags or actual ordinary identity mismatch');
+ if(native?.postExitCensus&&native.postExitCensus.jobExitUpperBoundMs!==lastJobExitUpperBoundMs)fail('deferred census not bound to protected job-zero readback');
  const {trace,job,identities,sessions}=normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baselineCache});
  const root=identities.get(Number(jobReadback.rootPid)), br=identities.get(b.pid);
  const token=/^root=(\d+) observed=([0-9,]+) totalAssigned=(\d+) activeEnd=0 terminatedAccounting=0 breakawayAllowed=false nestedAssignment=true tokenIdentity=([^ ]+) sessionId=([1-9]\d*) admin=false$/.exec(limitedToken);

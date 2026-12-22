@@ -55,3 +55,16 @@ describe('native browser mode bridge, synthetic only',()=>{
  ];
  for(const [name,change] of cases)it('rejects '+name,()=>{const x=data();change(x);expect(()=>produce(x)).toThrow()});
 });
+
+describe('prospective census bound to protected actual job-zero readback',()=>{
+ function add(x){
+   x.lastJobExitUpperBoundMs=Date.parse(x.native.rows.at(-1).eventAt)+20;
+   const at=Date.parse(x.native.requestedAt);
+   x.native.pretraceBrowserInventory={source:'Win32_Process+OpenProcess/GetProcessTimes/QueryFullProcessImageNameW',startedAt:dt(at-300),endedAt:dt(at-100),rows:[]};
+   x.native.postExitCensus={source:'Win32_Process+full-kernel-trace/post-job-v1',jobExitUpperBoundMs:x.lastJobExitUpperBoundMs,observations:[]};
+   return x;
+ }
+ for(const mode of ['raw','patchright'])it('validates actual '+mode+' candidate with matching exact protected bound',()=>expect(privileged(produce(add(data(mode))))).toBe(true));
+ it('rejects absent independent protected job-zero readback',()=>{const x=add(data());delete x.lastJobExitUpperBoundMs;expect(()=>produce(x)).toThrow(/not bound/);});
+ it('rejects altered independent protected job-zero readback',()=>{const x=add(data());x.lastJobExitUpperBoundMs++;expect(()=>produce(x)).toThrow(/not bound/);});
+});
