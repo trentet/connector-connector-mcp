@@ -32,6 +32,23 @@ function checkMap(m){
  if(!Array.isArray(m)||m.length===0||m.some(x=>!exact(x,['native','drive'])||typeof x.native!=='string'||!/^\\Device\\HarddiskVolume[^\\]+$/i.test(x.native)||!validDrive(x.drive))||
     new Set(m.map(x=>norm(x.native))).size!==m.length||new Set(m.map(x=>norm(x.drive))).size!==m.length)fail('invalid or ambiguous actual drive map');
 }
+// Only ETW System.TimeCreated may carry a local explicit offset. Normalize
+// the whole-second instant, preserving all FILETIME precision separately.
+export function normalizePreciseEventTime(x){
+ const m=typeof x==='string'&&/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/.exec(x);
+ if(!m||/[1-9]/.test((m[2]??'').slice(7)))fail('invalid precise deferred census event time');
+ const wall=Date.parse(m[1]+'Z'), zone=m[3];
+ if(!Number.isSafeInteger(wall)||new Date(wall).toISOString().slice(0,19)!==m[1])fail('invalid precise deferred census event calendar');
+ let offset=0;
+ if(zone!=='Z'){
+   const h=Number(zone.slice(1,3)),min=Number(zone.slice(4,6));
+   if(h>14||min>59||(h===14&&min!==0)||zone==='-00:00')fail('invalid precise deferred census event offset');
+   offset=(h*60+min)*(zone[0]==='-'?-1:1);
+ }
+ const utc=new Date(wall-offset*60000).toISOString();
+ if(!/^\d{4}-/.test(utc))fail('invalid precise deferred census event range');
+ return utc.slice(0,19)+'.'+(m[2]??'').padEnd(9,'0')+'Z';
+}
 export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baselineCache}){
  const nativeKeys=['source','requestedAt','startedAt','endedAt','eventsLost','logBuffersLost','realtimeBuffersLost','buffersWritten','driveMap','rows'];
  if((!exact(native,nativeKeys)&&!exact(native,[...nativeKeys,'pretraceBrowserInventory'])&&!exact(native,[...nativeKeys,'pretraceBrowserInventory','postExitCensus'])&&!exact(native,[...nativeKeys,'postExitCensus']))||
@@ -240,7 +257,7 @@ export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baseli
      if(stopsFor.length===1){
        const stop=stopsFor[0];
        if(exactTicks(stop.createTime)!==c||!exited.has(k(generation)))reject();
-       const exit=exactTicks(stop.exitTime),event=exactTicks(stop.eventAt),begin=exactTicks(o.enumerationStartedAt);
+       const exit=exactTicks(stop.exitTime),event=normalizePreciseEventTime(stop.eventAt),begin=exactTicks(o.enumerationStartedAt);
        if(Object.hasOwn(o,'absenceRecheck')&&exit>exactTicks(o.absenceRecheck.endedAt))reject();
        if(exit<begin){
          // No tolerance or mere disappearance: independently observed absence

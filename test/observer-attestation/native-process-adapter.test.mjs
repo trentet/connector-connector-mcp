@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'vitest';
-import {normalizeNativeProcessTrace as normalize,produceObservedNativeEvidence as produce,resolveNativeImage} from './native-process-adapter.mjs';
+import {normalizeNativeProcessTrace as normalize,produceObservedNativeEvidence as produce,resolveNativeImage,normalizePreciseEventTime} from './native-process-adapter.mjs';
 import {validateProcessEvidenceV2 as privileged} from './trusted-observer-signer.mjs';
 import {syntheticV2} from './synthetic-process-evidence-v2.mjs';
 const end=Date.parse('2026-12-15T10:00:00Z');
@@ -255,3 +255,26 @@ test('TC-G003-CENSUS-35 no tolerance for wrong generation despite recheck',()=>r
 
 test('TC-G003-CENSUS-36 absence of a still-live trace generation refuses',()=>reject(x=>{staleCensus(x);x.native.rows.pop();},/deferred census/));
 test('TC-G003-CENSUS-37 absence before exact exit refuses',()=>reject(x=>{const {stop,census}=staleCensus(x);stop.exitTime=dt(census.jobExitUpperBoundMs+400);stop.eventAt=dt(census.jobExitUpperBoundMs+410);},/deferred census/));
+
+test('TC-G003-CENSUS-38 actual tracerpt local offset preserves exact 100ns representation',()=>{
+ assert.equal(normalizePreciseEventTime('2026-12-22T19:40:21.028241200-06:00'),'2026-12-23T01:40:21.028241200Z');
+ assert.equal(normalizePreciseEventTime('2026-12-22T19:40:21.076599000-06:00'),'2026-12-23T01:40:21.076599000Z');
+ assert.equal(normalizePreciseEventTime('2026-12-23T07:10:21.076599000+05:30'),'2026-12-23T01:40:21.076599000Z');
+ assert.equal(normalizePreciseEventTime('2026-12-23T01:40:21.0765990Z'),'2026-12-23T01:40:21.076599000Z');
+});
+test('TC-G003-CENSUS-39 offset never admits invalid or ambiguous sub-tick time',()=>{
+ for(const t of ['2026-12-22T19:40:21.076599001-06:00','2026-12-22T19:40:21','2026-12-22T19:40:21-00:00','2026-12-22T19:40:21+14:01','2026-12-22T19:40:21-06:60','2026-02-30T19:40:21-06:00','2026-12-22T24:00:00-06:00'])
+  assert.throws(()=>normalizePreciseEventTime(t),/precise deferred census event/);
+});
+test('TC-G003-CENSUS-40 actual integrated stale census offset conversion preserves order',()=>{
+ const x=input();const {stop}=staleCensus(x);
+ stop.eventAt=dt(Date.parse(stop.eventAt)-6*3600000).replace('Z','-06:00');
+ assert.equal(privileged(produce(x)),true);
+});
+test('TC-G003-CENSUS-41 delayed offset stop cannot support stale row',()=>reject(x=>{
+ const {stop,census}=staleCensus(x);
+ stop.eventAt=dt(census.jobExitUpperBoundMs+260-6*3600000).replace('Z','-06:00');
+},/deferred census/));
+test('TC-G003-CENSUS-42 creation timestamp remains UTC-only',()=>reject(x=>{
+ const {stop}=staleCensus(x);stop.createTime=dt(Date.parse(stop.createTime)-6*3600000).replace('Z','-06:00');
+},/precise pretrace creation time/));
