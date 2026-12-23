@@ -232,3 +232,26 @@ test('TC-G003-CENSUS-24 exact native stop may not be replaced by a different seq
 test('TC-G003-CENSUS-25 enumeration cannot begin before prior actual sample',()=>reject(x=>{
  const {item}=postExitCensus(x);item.sampleAtMs=x.nativeSamples[2].atMs;
 },/deferred census/));
+
+// Version 2 independently observes zero rows for the same PID after the
+// original enumeration; v1's strict predicate remains unchanged.
+function staleCensus(x){
+ const {start,stop,item,census}=postExitCensus(x),b=census.jobExitUpperBoundMs;
+ census.source='Win32_Process+full-kernel-trace/post-job-v2';
+ stop.exitTime=dt(b+230);stop.eventAt=dt(b+240);
+ item.absenceRecheck={startedAt:dt(b+351),endedAt:dt(b+360),count:0};
+ return {start,stop,item,census};
+}
+test('TC-G003-CENSUS-26 exact prior emitted stop and independently observed absent PID',()=>{const x=input();staleCensus(x);assert.equal(privileged(produce(x)),true);});
+test('TC-G003-CENSUS-27 v1 cannot accept absence field',()=>reject(x=>staleCensus(x).census.source='Win32_Process+full-kernel-trace/post-job-v1',/deferred census/));
+test('TC-G003-CENSUS-28 no independent recheck rejects prior stop',()=>reject(x=>{delete staleCensus(x).item.absenceRecheck;},/deferred census/));
+test('TC-G003-CENSUS-29 nonzero query cannot support stale row',()=>reject(x=>staleCensus(x).item.absenceRecheck.count=1,/deferred census/));
+test('TC-G003-CENSUS-30 recheck cannot predate original enumeration end',()=>reject(x=>{const {item,census}=staleCensus(x);item.absenceRecheck.startedAt=dt(census.jobExitUpperBoundMs+349);},/deferred census/));
+test('TC-G003-CENSUS-31 recheck cannot extend past actual sample',()=>reject(x=>{const {item}=staleCensus(x);item.absenceRecheck.endedAt=dt(item.sampleAtMs+1);},/deferred census/));
+test('TC-G003-CENSUS-32 delayed native stop event cannot support stale row',()=>reject(x=>{const {stop,census}=staleCensus(x);stop.eventAt=dt(census.jobExitUpperBoundMs+260);},/deferred census/));
+test('TC-G003-CENSUS-33 new PID generation within sample cannot support stale row',()=>reject(x=>{const {start,stop,census}=staleCensus(x);const r={...start,createTime:dt(census.jobExitUpperBoundMs+270),eventAt:dt(census.jobExitUpperBoundMs+271),processSequenceNumber:'740101'};x.native.rows.push(r,{...stop,createTime:r.createTime,processSequenceNumber:r.processSequenceNumber,eventAt:dt(census.jobExitUpperBoundMs+410),exitTime:dt(census.jobExitUpperBoundMs+400)});},/deferred census/));
+test('TC-G003-CENSUS-34 absent recheck must have exact fields',()=>reject(x=>staleCensus(x).item.absenceRecheck.accessDenied=true,/deferred census/));
+test('TC-G003-CENSUS-35 no tolerance for wrong generation despite recheck',()=>reject(x=>staleCensus(x).stop.createTime=postExitCensusTime(x).replace('1230Z','1235Z'),/deferred census/));
+
+test('TC-G003-CENSUS-36 absence of a still-live trace generation refuses',()=>reject(x=>{staleCensus(x);x.native.rows.pop();},/deferred census/));
+test('TC-G003-CENSUS-37 absence before exact exit refuses',()=>reject(x=>{const {stop,census}=staleCensus(x);stop.exitTime=dt(census.jobExitUpperBoundMs+400);stop.eventAt=dt(census.jobExitUpperBoundMs+410);},/deferred census/));

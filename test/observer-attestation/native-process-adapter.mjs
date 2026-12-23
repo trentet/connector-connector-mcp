@@ -186,9 +186,10 @@ export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baseli
  if(Object.hasOwn(native,'postExitCensus')){
    const v=native.postExitCensus, bound=v?.jobExitUpperBoundMs;
    const reject=()=>fail('unqualified deferred census');
+   const v2=v?.source==='Win32_Process+full-kernel-trace/post-job-v2';
    if(!Object.hasOwn(native,'pretraceBrowserInventory')||
       !exact(v,['source','jobExitUpperBoundMs','observations'])||
-      v.source!=='Win32_Process+full-kernel-trace/post-job-v1'||
+      (v.source!=='Win32_Process+full-kernel-trace/post-job-v1'&&!v2)||
       !nat(bound)||bound<lastJobExitAt||bound>=endedMs||!Array.isArray(v.observations)||v.observations.length>4096)reject();
    // CIM CreationDate has microsecond precision. Compare the exact bucket,
    // never a +/- time tolerance, and require exactly one versioned kernel start.
@@ -196,7 +197,9 @@ export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baseli
    const bucket=x=>exactTicks(x).slice(0,26);
    const pids=new Set(),seen=new Set(),sampleWindows=new Map();
    for(const o of v.observations){
-     if(!exact(o,['pid','createdAt','name','enumerationStartedAt','enumerationEndedAt','sampleAtMs'])||
+     const keys=['pid','createdAt','name','enumerationStartedAt','enumerationEndedAt','sampleAtMs'];
+     const hasRecheck=o&&Object.hasOwn(o,'absenceRecheck');
+     if(!(hasRecheck&&v2?exact(o,[...keys,'absenceRecheck']):exact(o,keys))||
         !bareImage(o.name)||!browserLike(o.name)||!nat(o.sampleAtMs))reject();
      const n=pid(o.pid),c=exactTicks(o.createdAt),b=exactTicks(o.enumerationStartedAt),e=exactTicks(o.enumerationEndedAt),bm=ms(o.enumerationStartedAt),em=ms(o.enumerationEndedAt);
      // No deferred row from existing job/pretrace generation, no active-phase
@@ -204,6 +207,11 @@ export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baseli
      // the new generation demonstrably started after job zero, not the prior one.
      if(n===0||jobPids.has(n)||c.slice(26)!=='000Z'||ms(o.createdAt)<=bound||
         bm<bound||e<b||c>e||em-bm>10000||o.sampleAtMs<em||o.sampleAtMs-em>10000||o.sampleAtMs>endedMs)reject();
+     if(hasRecheck){
+       const q=o.absenceRecheck;
+       if(!exact(q,['startedAt','endedAt','count'])||q.count!==0||
+          exactTicks(q.startedAt)<e||exactTicks(q.endedAt)<exactTicks(q.startedAt)||ms(q.endedAt)>o.sampleAtMs)reject();
+     }
      const key=n+':'+o.sampleAtMs,window=b+'|'+e;
      if(seen.has(key)||(sampleWindows.has(o.sampleAtMs)&&sampleWindows.get(o.sampleAtMs)!==window))reject();
      seen.add(key);sampleWindows.set(o.sampleAtMs,window);pids.add(n);
@@ -228,9 +236,18 @@ export function normalizeNativeProcessTrace({native,jobReadback,cacheRoot,baseli
      if(!all.has(k(generation))||generation.createdMs<=bound||c>exactTicks(o.enumerationEndedAt)||ms(start.eventAt)>endedMs||
         jobPids.has(pid(start.parentProcessId))||isMember(all.get(k(generation)).parent)||within(image,cache)||
         norm(path.win32.basename(image))!==norm(o.name)||stopsFor.length>1)reject();
+     if(Object.hasOwn(o,'absenceRecheck')&&stopsFor.length!==1)reject();
      if(stopsFor.length===1){
        const stop=stopsFor[0];
-       if(exactTicks(stop.createTime)!==c||exactTicks(stop.exitTime)<exactTicks(o.enumerationStartedAt)||!exited.has(k(generation)))reject();
+       if(exactTicks(stop.createTime)!==c||!exited.has(k(generation)))reject();
+       const exit=exactTicks(stop.exitTime),event=exactTicks(stop.eventAt),begin=exactTicks(o.enumerationStartedAt);
+       if(Object.hasOwn(o,'absenceRecheck')&&exit>exactTicks(o.absenceRecheck.endedAt))reject();
+       if(exit<begin){
+         // No tolerance or mere disappearance: independently observed absence
+         // plus the exact prior emitted stop and no subsequent PID generation.
+         if(!v2||!Object.hasOwn(o,'absenceRecheck')||exit<c||event<exit||event>=begin||
+            native.rows.some(r=>r.eventId==='1'&&pid(r.processId)===n&&exactTicks(r.createTime)>c&&ms(r.createTime)<=o.sampleAtMs))reject();
+       }
      }else if(exited.has(k(generation))||k(active.get(n)?.process??{})!==k(generation))reject();
    }
  }
