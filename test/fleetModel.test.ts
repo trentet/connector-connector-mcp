@@ -18,5 +18,5 @@ it('FLEET_MODEL_INSTRUCTIONS is connector-independent (2026-11-28)', () => {
   expect(FLEET_MODEL_INSTRUCTIONS).not.toMatch(/fleet[-_ ]connect/i);
   expect(FLEET_MODEL_INSTRUCTIONS).not.toMatch(/fleet_list_targets|fleet_list_installed/i);
   expect(FLEET_MODEL_INSTRUCTIONS).toMatch(/live HELM fleet inventory/);
-  expect(FLEET_MODEL_INSTRUCTIONS).toMatch(/hub+client/);
+  expect(FLEET_MODEL_INSTRUCTIONS).toMatch(/hub\+client/);
 });
