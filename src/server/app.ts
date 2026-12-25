@@ -2,6 +2,7 @@ import { packageVersion } from "./version.js";
 import { timingSafeEqual } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { FLEET_MODEL_INSTRUCTIONS } from "../fleetModel.js";
 import { createMcpExpressApp } from "@modelcontextprotocol/sdk/server/express.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
@@ -129,7 +130,7 @@ export async function defaultSigninFn(accountsPath: string | undefined, id: stri
 }
 
 export function buildMcpServer(opts: AppOptions): McpServer {
-  const server = new McpServer({ name: "connector-connector-mcp", version: opts.version ?? packageVersion() });
+  const server = new McpServer({ name: "connector-connector-mcp", version: opts.version ?? packageVersion() }, { instructions: FLEET_MODEL_INSTRUCTIONS });
   const runFn = opts.runFn ?? ((reg, req) => import("../adapters/index.js").then(({ ADAPTERS }) => coreRun(reg, req, { adapters: ADAPTERS })));
   server.registerTool(
     "cc_list_registry",
