@@ -1,4 +1,4 @@
-// @reqs REQ-D034
+// @reqs REQ-D035
 // trace: TC-EXT-01, TC-EXT-02
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";

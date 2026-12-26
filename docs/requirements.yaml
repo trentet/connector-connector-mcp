@@ -1732,6 +1732,3 @@ requirements:
     at: '2026-12-26'
     source: main chat 2026-12-26 (owner, verbatim)
     from: REQ-U031
-untraced:
-- id: REQ-D035
-  why: Renumbered from the colliding REQ-D034; the following test commit updates the existing tests.

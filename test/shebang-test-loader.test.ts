@@ -1,4 +1,4 @@
-// @reqs REQ-D034
+// @reqs REQ-D035
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import config from "../vitest.config.js";
