@@ -6,7 +6,7 @@ import { runSettings, settingsLogFile } from "../src/core/settings.js";
 
 let dir:string;
 beforeEach(()=>{dir=fs.mkdtempSync(path.join(os.tmpdir(),"cc-settings-"));});
-afterEach(()=>{fs.rmSync(dir,{recursive:true,force:true});});
+afterEach(()=>{fs.rmSync(dir,{recursive: true, maxRetries: 5, retryDelay: 100,force:true});});
 
 const account=(extra:any={}):any=>({id:"a",platforms:["claude"],settings:{projects:[{name:"Project",instructions:{type:"file",path:path.resolve("fixture-instructions.txt")}}]},...extra});
 

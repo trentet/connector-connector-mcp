@@ -7,7 +7,7 @@ import { loadAccounts, pickAccount, projectNameProblem, recordAccount, validateA
 
 let dir: string;
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-accounts-")); });
-afterEach(() => { vi.restoreAllMocks(); fs.rmSync(dir, { recursive: true, force: true }); });
+afterEach(() => { vi.restoreAllMocks(); fs.rmSync(dir, { recursive: true, maxRetries: 5, retryDelay: 100, force: true }); });
 
 describe("REQ-D023 account file validation and conflicts", () => {
   it("reports invalid account fields", () => {

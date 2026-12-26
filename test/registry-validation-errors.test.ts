@@ -70,7 +70,7 @@ describe("registry validation errors", () => {
       fs.writeFileSync(file, JSON.stringify({ version: 2, connectors: [] }));
       expect(() => loadRegistry(file)).toThrow("invalid registry");
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(dir, { recursive: true, maxRetries: 5, retryDelay: 100, force: true });
     }
   });
 });

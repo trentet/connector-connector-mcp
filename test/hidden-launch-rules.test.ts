@@ -74,7 +74,7 @@ describe("hidden launch rules", () => {
       expect(startDecision(url,path.join(dir,"check-hidden-launch.mjs"))).toBe("refuse");
       expect(startDecision(url,path.join(dir,"other.mjs"))).toBe("import");
       expect(startDecision(url,"C:\\X\\CHECK-HIDDEN-LAUNCH.MJS",{real:()=>{throw new Error("missing");},platform:"win32"})).toBe("refuse");
-    } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+    } finally { fs.rmSync(dir,{recursive: true, maxRetries: 5, retryDelay: 100,force:true}); }
   });
 
   it("runs as a command and reports each exit status", async () => {
@@ -107,7 +107,7 @@ describe("hidden launch rules", () => {
       }
     } finally {
       process.argv=argv;process.exitCode=oldExit;
-      fs.rmSync(dir,{recursive:true,force:true});
+      fs.rmSync(dir,{recursive: true, maxRetries: 5, retryDelay: 100,force:true});
     }
   });
 });

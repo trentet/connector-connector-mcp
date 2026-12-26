@@ -43,7 +43,7 @@ afterEach(()=>{
  }
  process.chdir(oldCwd);process.argv=argv;
  vi.restoreAllMocks();vi.unstubAllEnvs();
- fs.rmSync(dir,{recursive:true,force:true});
+ fs.rmSync(dir,{recursive: true, maxRetries: 5, retryDelay: 100,force:true});
 });
 
 describe("environment paths",()=>{
