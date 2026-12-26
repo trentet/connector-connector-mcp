@@ -199,3 +199,137 @@ describe.skipIf(!CHROME)("cc threads never waits for a renewal or for another re
     expect(fs.existsSync(path.join(lockDir, "_threads.lock"))).toBe(false); // no lock of its own is ever taken
   }, 120_000);
 });
+
+import { readThreads } from "../src/threads.js";
+
+describe("REQ-D034: readThreads complete 0-thread list and failure paths (mock browser)", () => {
+  const fastSpec: ThreadsSpec = {
+    ...real,
+    url: "https://claude.ai/code",
+    hosts: ["claude.ai"],
+    showMore: { ...real.showMore, maxClicks: 1, growWaitMs: 5 },
+    timeouts: { rowsMs: 50, listStableChecks: 1 },
+  };
+
+  function makeMockSession(opts: {
+    url?: string;
+    title?: string;
+    body?: string;
+    frames?: string[];
+    hasRowEl?: boolean;
+    rowCounts?: number[];
+    showMoreStates?: boolean[];
+    rows?: { href: string; labels: string[]; title: string }[];
+    gotoError?: Error;
+    cookies?: { name: string; domain: string }[];
+    cdpFails?: boolean;
+  }) {
+    let countCalls = 0;
+    let evalCalls = 0;
+    const counts = opts.rowCounts ?? [1];
+    const showMore = opts.showMoreStates ?? [false, false];
+    let showMoreIdx = 0;
+    const page = {
+      goto: async () => { if (opts.gotoError) throw opts.gotoError; },
+      waitForSelector: async () => {},
+      url: () => opts.url ?? "https://claude.ai/code",
+      title: async () => opts.title ?? "Claude",
+      frames: () => (opts.frames ?? ["https://claude.ai/code"]).map((u) => ({ url: () => u })),
+      $: async () => (opts.hasRowEl === false ? null : {}),
+      locator: () => ({ count: async () => counts[Math.min(countCalls++, counts.length - 1)] }),
+      $$eval: async () => opts.rows ?? [],
+      evaluate: async (_fn: unknown, arg?: unknown) => {
+        if (typeof arg === "string") { return showMore[Math.min(showMoreIdx++, showMore.length - 1)]; }
+        evalCalls++; return opts.body ?? "";
+      },
+    };
+    const context = {
+      cookies: async () => opts.cookies ?? [{ name: fastSpec.cloudflare.cookie, domain: ".claude.ai" }],
+    };
+    const browser = {
+      newBrowserCDPSession: async () => {
+        if (opts.cdpFails) throw new Error("cdp unavailable");
+        return { send: async () => ({ processInfo: [{}, {}, {}] }) };
+      },
+    };
+    return { browser, context, page, close: async () => {} } as unknown as BrowserSession;
+  }
+
+  it("TC-D034-01 complete list with 0 threads returns ok: true", async () => {
+    const s = makeMockSession({ hasRowEl: true, rowCounts: [0, 0, 0], showMoreStates: [false, false], rows: [] });
+    const rep = await runThreads({ open: async () => s, spec: fastSpec, account: "trentfromrid" });
+    expect(rep.ok).toBe(true);
+    expect(rep.list.complete).toBe("yes");
+    expect(rep.list.count).toBe(0);
+    expect(rep.threads).toEqual([]);
+    expect(rep.blocker).toBeUndefined();
+    expect(rep.account).toBe("trentfromrid");
+    expect(rep.chromeProcesses).toBe(3);
+    expect(formatReport(rep).join("\n")).toContain("0 read, list complete: yes");
+  });
+
+  it("complete list with threads returns ok: true and renders formatReport", async () => {
+    const s = makeMockSession({
+      hasRowEl: true,
+      rowCounts: [1, 1, 2, 2],
+      showMoreStates: [true, false],
+      rows: [
+        { href: "/code/session_01AAAAAAAAAAAAAAAAAAAAAA", labels: ["Running"], title: "Task A" },
+        { href: "/code/session_01BBBBBBBBBBBBBBBBBBBBBB", labels: ["Awaiting input"], title: "" },
+      ],
+      cdpFails: true,
+    });
+    const rep = await readThreads(s, fastSpec, { browserStartMs: 10, waitedForReauthMs: 1500 });
+    expect(rep.ok).toBe(true);
+    expect(rep.list.count).toBe(2);
+    expect(rep.list.pagingClicks).toBe(1);
+    expect(rep.list.notes.some((n) => n.includes("no readable title"))).toBe(true);
+    const txt = formatReport(rep).join("\n");
+    expect(txt).toContain("session_01AAAAAAAAAAAAAAAAAAAAAA");
+    expect(txt).toContain("waited for reauth");
+  });
+
+  it("TC-D034-02 incomplete or blocked reads stay ok: false", async () => {
+    // Paging button still present -> list.complete === 'no' -> ok: false
+    const inc = makeMockSession({ hasRowEl: true, rowCounts: [1, 1, 1, 1], showMoreStates: [true, true], rows: [] });
+    const rInc = await readThreads(inc, fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 });
+    expect(rInc.list.complete).toBe("no");
+    expect(rInc.ok).toBe(false);
+
+    // list-not-found (page drift)
+    const drift = makeMockSession({ hasRowEl: false });
+    const rDrift = await readThreads(drift, fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 });
+    expect(rDrift.blocker?.kind).toBe("list-not-found");
+    expect(rDrift.ok).toBe(false);
+
+    // human-check
+    const hc = makeMockSession({ title: "Just a moment..." });
+    const rHc = await readThreads(hc, fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 });
+    expect(rHc.blocker?.kind).toBe("human-check");
+    expect(rHc.ok).toBe(false);
+
+    // signed-out
+    const so = makeMockSession({ url: "https://claude.ai/login", hasRowEl: false });
+    const rSo = await readThreads(so, fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 });
+    expect(rSo.blocker?.kind).toBe("signed-out");
+    expect(rSo.ok).toBe(false);
+
+    // unexpected-page
+    const up = makeMockSession({ url: "https://claude.ai/settings" });
+    const rUp = await readThreads(up, fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 });
+    expect(rUp.blocker?.kind).toBe("unexpected-page");
+    expect(rUp.ok).toBe(false);
+
+    // goto error
+    const er = makeMockSession({ gotoError: new Error("net::ERR_FAILED?secret=1") });
+    const rEr = await readThreads(er, fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 });
+    expect(rEr.blocker?.kind).toBe("error");
+    expect(rEr.ok).toBe(false);
+
+    // open() error
+    const rOpen = await runThreads({ open: async () => { throw new Error("chrome launch failed"); }, spec: fastSpec, account: "a1" });
+    expect(rOpen.blocker?.kind).toBe("error");
+    expect(rOpen.ok).toBe(false);
+    expect(formatReport(rOpen).join("\n")).toContain("STOPPED (error)");
+  });
+});
