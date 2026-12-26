@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **REQ-D035 (helm-install.json):** Declare CC_CHROME_PROFILE in external_env so a standard reinstall preserves its existing value (SI-45). Add coverage tests and support CRLF script shebangs in the test runner.
+
 ## 0.2.23 — 2026-12-26
 
 - **REQ-D034 (`src/threads.ts`):** A complete `cc threads` list read (`list.complete === "yes"` with no blocker) with 0 threads now succeeds (`ok: true`), while incomplete or blocked/page-drift reads stay `ok: false`.
