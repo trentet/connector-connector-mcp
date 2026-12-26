@@ -26,3 +26,6 @@ On 25 Dec 2026 a standard reinstall rewrote a connector's environment file and r
 
 - **REQ-D034:** The install contract and its tests above are traced to REQ-U031.
 - **EXT-03:** Additional tests exercise the CLI, diagnostic probes, entry scripts, hidden-launch checks, adapters, vault client, profile leases, registry validation and account validation, with isolated fixtures. The probe tests require a prior build because the probes import dist/. The full suite must meet the PR-11 coverage floors of 90% lines and 85.5% branches.
+
+- **EXT-04:** The test runner loads repository scripts that begin with a shebang whether the checkout uses LF or Windows CRLF line endings. The production scripts and their shebangs remain unchanged. Breaks if a CRLF shebang prevents the start or deploy script from loading.
+- **EXT-05:** Every new test removes its temporary folders with retries, so a folder that Windows briefly holds does not end the test run (PR-04). Breaks if a new test removes a folder recursively without retries.
