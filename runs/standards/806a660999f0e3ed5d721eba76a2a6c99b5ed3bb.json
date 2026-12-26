@@ -1,0 +1,44 @@
+{
+  "standard": "helm-engineering",
+  "gate": "PR-11",
+  "commit": "806a660999f0e3ed5d721eba76a2a6c99b5ed3bb",
+  "base": "origin/main",
+  "command": "python -X utf8 -B C:\\Users\\KnottyAI\\AppData\\Local\\HELM\\work\\extenv-hub-20261226\\gate-log.py connector-connector-mcp test",
+  "exit": 0,
+  "passed": true,
+  "started_at": "2026-12-26T22:52:31.669523+00:00",
+  "ended_at": "2026-12-26T22:53:33.263213+00:00",
+  "coverage": {
+    "lines": 90.24,
+    "branches": 85.52,
+    "min_lines": 90.0,
+    "min_branches": 85.5
+  },
+  "criteria": {
+    "commit_block": {
+      "ok": true,
+      "exit": 0
+    },
+    "principles": {
+      "ok": true,
+      "exit": 0
+    },
+    "tests": {
+      "ok": true,
+      "exit": 0
+    },
+    "coverage": {
+      "ok": true,
+      "lines": 90.24,
+      "branches": 85.52,
+      "min_lines": 90.0,
+      "min_branches": 85.5
+    },
+    "lint": {
+      "ok": true,
+      "exit": 0,
+      "command": "python -X utf8 -B C:\\Users\\KnottyAI\\AppData\\Local\\HELM\\work\\extenv-hub-20261226\\gate-log.py connector-connector-mcp lint"
+    }
+  },
+  "output_sha256": "b32bf9e27a16f6cb77a8806d6297f0e301a9d08fecc280e4dc32461af1dee136"
+}
