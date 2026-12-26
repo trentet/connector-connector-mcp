@@ -179,7 +179,7 @@ export async function readThreads(s: Pick<BrowserSession, "browser" | "context" 
     report.list.notes.push("only the sidebar's own list is read: threads the page does not list (for example archived ones) cannot be seen, so \"complete\" means complete as far as the page offers");
     report.chromeProcesses = await chromeProcessCount(s);
     report.cloudflare.afterRun = hasCookie(await s.context.cookies(), cf.cookie, cf.hosts);
-    report.ok = report.list.complete === "yes" && report.threads.length > 0;
+    report.ok = report.list.complete === "yes";
   } catch (e) {
     report.blocker = { kind: "error", detail: String((e as Error).message ?? e).split("\n")[0].replace(/\?[^\s)]*/g, "?…") };
   }
