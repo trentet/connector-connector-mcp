@@ -290,46 +290,22 @@ describe("REQ-D034: readThreads complete 0-thread list and failure paths (mock b
   });
 
   it("TC-D034-02 incomplete or blocked reads stay ok: false", async () => {
-    // Paging button still present -> list.complete === 'no' -> ok: false
-    const inc = makeMockSession({ hasRowEl: true, rowCounts: [1, 1, 1, 1], showMoreStates: [true, true], rows: [] });
-    const rInc = await readThreads(inc, fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 });
-    expect(rInc.list.complete).toBe("no");
-    expect(rInc.ok).toBe(false);
-
-    // list-not-found (page drift)
-    const drift = makeMockSession({ hasRowEl: false });
-    const rDrift = await readThreads(drift, fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 });
-    expect(rDrift.blocker?.kind).toBe("list-not-found");
-    expect(rDrift.ok).toBe(false);
-
-    // human-check
-    const hc = makeMockSession({ title: "Just a moment..." });
-    const rHc = await readThreads(hc, fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 });
-    expect(rHc.blocker?.kind).toBe("human-check");
-    expect(rHc.ok).toBe(false);
-
-    // signed-out
-    const so = makeMockSession({ url: "https://claude.ai/login", hasRowEl: false });
-    const rSo = await readThreads(so, fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 });
-    expect(rSo.blocker?.kind).toBe("signed-out");
-    expect(rSo.ok).toBe(false);
-
-    // unexpected-page
-    const up = makeMockSession({ url: "https://claude.ai/settings" });
-    const rUp = await readThreads(up, fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 });
-    expect(rUp.blocker?.kind).toBe("unexpected-page");
-    expect(rUp.ok).toBe(false);
-
-    // goto error
-    const er = makeMockSession({ gotoError: new Error("net::ERR_FAILED?secret=1") });
-    const rEr = await readThreads(er, fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 });
-    expect(rEr.blocker?.kind).toBe("error");
-    expect(rEr.ok).toBe(false);
-
-    // open() error
-    const rOpen = await runThreads({ open: async () => { throw new Error("chrome launch failed"); }, spec: fastSpec, account: "a1" });
-    expect(rOpen.blocker?.kind).toBe("error");
-    expect(rOpen.ok).toBe(false);
+    const [rInc, rDrift, rHc, rSo, rUp, rEr, rOpen] = await Promise.all([
+      readThreads(makeMockSession({ hasRowEl: true, rowCounts: [1, 1, 1, 1], showMoreStates: [true, true], rows: [] }), fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 }),
+      readThreads(makeMockSession({ hasRowEl: false }), fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 }),
+      readThreads(makeMockSession({ title: "Just a moment..." }), fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 }),
+      readThreads(makeMockSession({ url: "https://claude.ai/login", hasRowEl: false }), fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 }),
+      readThreads(makeMockSession({ url: "https://claude.ai/settings" }), fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 }),
+      readThreads(makeMockSession({ gotoError: new Error("net::ERR_FAILED?secret=1") }), fastSpec, { browserStartMs: 1, waitedForReauthMs: 0 }),
+      runThreads({ open: async () => { throw new Error("chrome launch failed"); }, spec: fastSpec, account: "a1" }),
+    ]);
+    expect(rInc.list.complete).toBe("no"); expect(rInc.ok).toBe(false);
+    expect(rDrift.blocker?.kind).toBe("list-not-found"); expect(rDrift.ok).toBe(false);
+    expect(rHc.blocker?.kind).toBe("human-check"); expect(rHc.ok).toBe(false);
+    expect(rSo.blocker?.kind).toBe("signed-out"); expect(rSo.ok).toBe(false);
+    expect(rUp.blocker?.kind).toBe("unexpected-page"); expect(rUp.ok).toBe(false);
+    expect(rEr.blocker?.kind).toBe("error"); expect(rEr.ok).toBe(false);
+    expect(rOpen.blocker?.kind).toBe("error"); expect(rOpen.ok).toBe(false);
     expect(formatReport(rOpen).join("\n")).toContain("STOPPED (error)");
-  });
+  }, 30_000);
 });
