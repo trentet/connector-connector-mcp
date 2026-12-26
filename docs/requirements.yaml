@@ -240,7 +240,7 @@ requirements:
   text: >
     pickAccount "explicit" (cc browser *, cc_signin) takes only the account named in the call (--account, account);
     never the accounts file's default, CC_ACCOUNT or "the only account". The account must carry its email; an owner
-    registry entry for cc-signin:<account id>, when there is one, must name that email. After signing in (or finding
+    legacy registry entry may supply method metadata only when it names that same email. After signing in (or finding
     a session) claude.ai's own account endpoint must report exactly that email: another email removes the sign-in
     and refuses (ACCOUNT_MISMATCH); no readable email refuses (ACCOUNT_NOT_AUTHORIZED).
   files: [src/core/accounts.ts, src/core/accountChoice.ts, src/cli.ts, src/server/app.ts, src/browser/signin.ts]
@@ -252,7 +252,7 @@ requirements:
   title: grok.com email login only for the run's specified account
   text: >
     The grok adapter types a vault login into grok.com only for the account specified for the run: the vault entry's
-    username must be exactly that account's email, and an owner registry entry for grok.com must agree; otherwise
+    username must be exactly that account's email; unrelated legacy mapping records do not select the account; otherwise
     ACCOUNT_NOT_AUTHORIZED / ACCOUNT_MISMATCH and nothing is typed. The earlier path that used a signed-in grok.com
     session as it is, and the "no other login could apply" count, are removed; a signed-in session is verified at
     session open (ACCT-C05), and grok has no identity reader yet, so grok runs are refused.
@@ -372,7 +372,7 @@ requirements:
   files: [src/core/accountRegistry.ts, src/core/accountChoice.ts, src/core/vaultClient.ts, src/core/runner.ts, src/browser/identity.ts, src/browser/seed.ts, src/browser/signin.ts, src/adapters/grok.ts, src/adapters/chatgpt.ts, src/core/reauth.ts, src/cli.ts]
   tools: [cc_run, cc_signin, cc_reauth]
   decision: {quote: "This is why the vault must be clear on what login platform is being used", at: '2026-11-11', source: main chat t123u, from: REQ-U007}
-  note: "ACCT-C13 (REQ-U010) refines the source of the expected method: the vault login is the system of record; the registry names the account and only picks the method when several vault logins disagree."
+  note: "ACCT-C13 (REQ-U010) refines the source of the expected method: the vault login is the system of record; the task names the account; matching legacy metadata only picks the method when several vault logins disagree."
 - id: ACCT-C12
   kind: derived
   status: decided
