@@ -1714,6 +1714,3 @@ requirements:
     at: '2026-12-26'
     source: main chat 2026-12-26 (owner, verbatim)
     from: REQ-U031
-untraced:
-- id: REQ-D034
-  why: Specification commit; the test follows in the next commit.
