@@ -1670,18 +1670,36 @@ requirements:
   files: [src/core/hostVault.ts, src/core/vaultClient.ts, src/core/accountRegistry.ts, test/host-vault.test.ts]
   tools: [cc_run]
   decision: {quote: "Yes, build the hub route (70%)", at: '2026-12-16 04:50:28 UTC', source: "the owner's answer in the masters channel thread 9H94B7", from: REQ-U030}
+
 - id: REQ-U031
   kind: user
   status: decided
   scope: universal
   date: '2026-12-26'
-  source: main chat 2026-12-26 (owner, verbatim)
+  source: "owner directive t262u (2026-12-26 3:25 PM CST / 21:25 UTC, verbatim)"
   quotes:
-  - You are banned from ever temporarily implementing a fix that I give you a correction for. Has to be fucking programmatic
-    and deterministic every fucking time
-  implemented_by:
-  - REQ-D034
+  - "You are banned from ever temporarily implementing a fix that I give you a correction for. Has to be fucking programmatic and deterministic every fucking time"
+  implemented_by: [REQ-D034, REQ-D035]
 - id: REQ-D034
+  kind: derived
+  status: decided
+  title: "A complete thread-list read with 0 threads succeeds (ok: true)"
+  text: >
+    Derived from REQ-U031. A complete claude.ai/code thread-list read (list.complete === 'yes' with no blocker) that
+    finds 0 threads is a successful read (ok: true). An incomplete read (list.complete !== 'yes') or any blocked/failed
+    read (list-not-found, signed-out, human-check, unexpected-page, error) remains ok: false. Preserves page-drift
+    detection when rowSelector is absent (t247u); fixes false coverage gaps for signed-in accounts with zero active
+    threads.
+  acceptance:
+  - {id: REQ-D034.AC1, text: "When readThreads completes with list.complete === 'yes', no blocker, and 0 parsed threads, report.ok is true."}
+  - {id: REQ-D034.AC2, text: "When list.complete !== 'yes' or a blocker is present (including list-not-found, signed-out, human-check, unexpected-page, or error), report.ok is false."}
+  test_cases:
+  - {id: TC-D034-01, ac: REQ-D034.AC1, kind: positive, test: "test/threads.test.ts > TC-D034-01 complete list with 0 threads returns ok: true"}
+  - {id: TC-D034-02, ac: REQ-D034.AC2, kind: negative, test: "test/threads.test.ts > TC-D034-02 incomplete or blocked reads stay ok: false"}
+  files: [src/threads.ts, test/threads.test.ts]
+  tools: [cc_run]
+  decision: {quote: "You are banned from ever temporarily implementing a fix that I give you a correction for. Has to be fucking programmatic and deterministic every fucking time", at: '2026-12-26 21:25:00 UTC', source: "owner directive t262u (2026-12-26 3:25 PM CST)", from: REQ-U031}
+- id: REQ-D035
   kind: derived
   status: decided
   title: A standard reinstall preserves externally written environment keys declared by the install contract
@@ -1689,18 +1707,18 @@ requirements:
     across reinstalls (SI-45). Declared keys are valid, unique names only and do not overlap installer-managed keys. Undeclared
     keys are still dropped (SI-27). See docs/SPEC-external-env.md.
   acceptance:
-  - id: REQ-D034.AC1
+  - id: REQ-D035.AC1
     text: helm-install.json declares exactly CC_CHROME_PROFILE in external_env.
-  - id: REQ-D034.AC2
+  - id: REQ-D035.AC2
     text: Every declared key is a valid, unique environment variable name and does not overlap installer-managed keys.
   test_cases:
-  - id: TC-D034-01
-    ac: REQ-D034.AC1
+  - id: TC-D035-01
+    ac: REQ-D035.AC1
     kind: positive
     test: test/external-env-contract.test.ts > SI-45 external_env contract > TC-EXT-01 helm-install.json declares the externally
       written keys
-  - id: TC-D034-02
-    ac: REQ-D034.AC2
+  - id: TC-D035-02
+    ac: REQ-D035.AC2
     kind: negative
     test: test/external-env-contract.test.ts > SI-45 external_env contract > TC-EXT-02 helm-install.json declares valid, unique
       keys that do not overlap managed keys
@@ -1714,3 +1732,6 @@ requirements:
     at: '2026-12-26'
     source: main chat 2026-12-26 (owner, verbatim)
     from: REQ-U031
+untraced:
+- id: REQ-D035
+  why: Renumbered from the colliding REQ-D034; the following test commit updates the existing tests.

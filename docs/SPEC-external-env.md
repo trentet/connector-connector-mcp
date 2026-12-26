@@ -24,7 +24,7 @@ On 25 Dec 2026 a standard reinstall rewrote a connector's environment file and r
 - **TC-EXT-01:** Each contract's `external_env` equals the list in EXT-01. Breaks if a required key is removed or an unlisted key is added.
 - **TC-EXT-02:** Every declared key matches `/^[A-Za-z_][A-Za-z0-9_]*$/`, appears once, and is absent from the installer's managed key lists. Breaks if a key is invalid, duplicated, contains a value, or overlaps a managed key.
 
-- **REQ-D034:** The install contract and its tests above are traced to REQ-U031.
+- **REQ-D035:** The install contract and its tests above are traced to REQ-U031.
 - **EXT-03:** Additional tests exercise the CLI, diagnostic probes, entry scripts, hidden-launch checks, adapters, vault client, profile leases, registry validation and account validation, with isolated fixtures. The probe tests require a prior build because the probes import dist/. The full suite must meet the PR-11 coverage floors of 90% lines and 85.5% branches.
 
 - **EXT-04:** The test runner loads repository scripts that begin with a shebang whether the checkout uses LF or Windows CRLF line endings. The production scripts and their shebangs remain unchanged. Breaks if a CRLF shebang prevents the start or deploy script from loading.
