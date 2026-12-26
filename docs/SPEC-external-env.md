@@ -2,7 +2,7 @@
 
 ## Source
 
-Owner, 25 Dec 2026 (t248u): all work must follow the owner's engineering standards.
+Owner rule t248u (17 Dec 2026) requires all work to follow the owner's engineering standards.
 Owner, 26 Dec 2026: "You are banned from ever temporarily implementing a fix that I give you a correction for. Has to be fucking programmatic and deterministic every fucking time".
 
 On 25 Dec 2026 a standard reinstall rewrote a connector's environment file and removed keys written by outside setup scripts. The standard installer's SI-45 preserves existing keys declared in `external_env`; SI-27 still drops undeclared keys. A live audit on 25 Dec 2026 found the keys below in this component's existing environment files.
