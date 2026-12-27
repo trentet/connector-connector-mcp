@@ -1679,7 +1679,7 @@ requirements:
   source: "owner directive t262u (2026-12-26 3:25 PM CST / 21:25 UTC, verbatim)"
   quotes:
   - "You are banned from ever temporarily implementing a fix that I give you a correction for. Has to be fucking programmatic and deterministic every fucking time"
-  implemented_by: [REQ-D034]
+  implemented_by: [REQ-D034, REQ-D035]
 - id: REQ-D034
   kind: derived
   status: decided
@@ -1699,3 +1699,36 @@ requirements:
   files: [src/threads.ts, test/threads.test.ts]
   tools: [cc_run]
   decision: {quote: "You are banned from ever temporarily implementing a fix that I give you a correction for. Has to be fucking programmatic and deterministic every fucking time", at: '2026-12-26 21:25:00 UTC', source: "owner directive t262u (2026-12-26 3:25 PM CST)", from: REQ-U031}
+- id: REQ-D035
+  kind: derived
+  status: decided
+  title: A standard reinstall preserves externally written environment keys declared by the install contract
+  text: helm-install.json declares CC_CHROME_PROFILE in external_env, so the standard installer preserves its existing value
+    across reinstalls (SI-45). Declared keys are valid, unique names only and do not overlap installer-managed keys. Undeclared
+    keys are still dropped (SI-27). See docs/SPEC-external-env.md.
+  acceptance:
+  - id: REQ-D035.AC1
+    text: helm-install.json declares exactly CC_CHROME_PROFILE in external_env.
+  - id: REQ-D035.AC2
+    text: Every declared key is a valid, unique environment variable name and does not overlap installer-managed keys.
+  test_cases:
+  - id: TC-D035-01
+    ac: REQ-D035.AC1
+    kind: positive
+    test: test/external-env-contract.test.ts > SI-45 external_env contract > TC-D035-01 TC-EXT-01 helm-install.json declares the externally
+      written keys
+  - id: TC-D035-02
+    ac: REQ-D035.AC2
+    kind: negative
+    test: test/external-env-contract.test.ts > SI-45 external_env contract > TC-D035-02 TC-EXT-02 helm-install.json declares valid, unique
+      keys that do not overlap managed keys
+  files:
+  - helm-install.json
+  - test/external-env-contract.test.ts
+  tools: []
+  decision:
+    quote: You are banned from ever temporarily implementing a fix that I give you a correction for. Has to be fucking programmatic
+      and deterministic every fucking time
+    at: '2026-12-26'
+    source: main chat 2026-12-26 (owner, verbatim)
+    from: REQ-U031
