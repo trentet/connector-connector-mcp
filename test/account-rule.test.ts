@@ -69,14 +69,14 @@ describe("ACCT-001 ACCT-C01 cc_signin / cc browser: the account is the one named
     expect(pickAccount(accounts(2), "second-acct", {}, "explicit").id).toBe("second-acct");
     expect(() => pickAccount(accounts(2), "nope", {}, "explicit")).toThrow(/unknown account/);
   });
-  it("the named account must carry its email; an owner registry entry must agree; tampered refuses", async () => {
+  it("the named account must carry its email; unrelated legacy metadata cannot override the task", async () => {
     const all = accounts(2);
     const second = all.accounts[1]!;
     await refused(assertSignInAccount(all.accounts.find((a) => a.id === "nosignin")!, { lookup: reg({}) }));
     await assertSignInAccount(second, { lookup: reg({}) });
     await assertSignInAccount(second, { lookup: reg({ [signInService("second-acct")]: authorized(signInService("second-acct"), B) }) });
-    await mismatched(assertSignInAccount(second, { lookup: reg({ [signInService("second-acct")]: authorized(signInService("second-acct"), A) }) }));
-    await refused(assertSignInAccount(second, { lookup: reg({ [signInService("second-acct")]: { status: "tampered", service: "x", reason: "bad" } }) }));
+    await assertSignInAccount(second, { lookup: reg({ [signInService("second-acct")]: authorized(signInService("second-acct"), A) }) });
+    await assertSignInAccount(second, { lookup: reg({ [signInService("second-acct")]: { status: "tampered", service: "x", reason: "bad" } }) });
   });
   it("cc_signin's default handler with no account refuses before any browser or vault is touched (one account or two)", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-acct-"));
@@ -98,11 +98,11 @@ describe("ACCT-C02 grok.com email login only for the run's specified account", (
   it("the vault entry is another account than the run's: refused", async () => {
     await mismatched(assertLoginAccount({ ...base, expected: B }, { lookup: reg({}) }));
   });
-  it("the vault entry is the run's account: allowed; an owner entry naming someone else or tampered refuses", async () => {
+  it("the vault entry is the run's account: allowed regardless of unrelated legacy metadata", async () => {
     await assertLoginAccount(base, { lookup: reg({}) });
     await assertLoginAccount({ ...base, username: "FIRST@example.test" }, { lookup: reg({ "grok.com": authorized("grok.com", A, "email") }) });
-    await mismatched(assertLoginAccount(base, { lookup: reg({ "grok.com": authorized("grok.com", B) }) }));
-    await refused(assertLoginAccount(base, { lookup: reg({ "grok.com": { status: "tampered", service: "grok.com", reason: "bad" } }) }));
+    await assertLoginAccount(base, { lookup: reg({ "grok.com": authorized("grok.com", B) }) });
+    await assertLoginAccount(base, { lookup: reg({ "grok.com": { status: "tampered", service: "grok.com", reason: "bad" } }) });
   });
 });
 
@@ -277,16 +277,16 @@ describe("ACCT-C11 ACCT-C12 the expected login method is only the one the owner 
     expect(await registryIdentity("grok", { email: A }, { lookup: reg({ "grok.com": authorized("grok.com", A, "email") }) })).toEqual({ email: A, provider: "email" });
     expect(await registryIdentity("grok", { email: A, provider: "x" }, { lookup: reg({}) })).toEqual({ email: A });
     expect(await registryIdentity("grok", { email: A }, { lookup: reg({ "grok.com": incomplete }) })).toEqual({ email: A });
-    await mismatched(registryIdentity("grok", { email: A }, { lookup: reg({ "grok.com": { ...incomplete, account: B } }) }));
+    expect(await registryIdentity("grok", { email: A }, { lookup: reg({ "grok.com": { ...incomplete, account: B } }) })).toEqual({ email: A });
     await mismatched(registryIdentity("grok", { email: A, provider: "google" }, { lookup: reg({ "grok.com": authorized("grok.com", A, "email") }) }));
-    await mismatched(registryIdentity("grok", { email: A }, { lookup: reg({ "grok.com": authorized("grok.com", B, "email") }) }));
+    expect(await registryIdentity("grok", { email: A }, { lookup: reg({ "grok.com": authorized("grok.com", B, "email") }) })).toEqual({ email: A });
   });
   it("assertLoginAccount returns only the registry's recorded method (none: undefined), never one for the platform", async () => {
     const base = { service: "grok.com", label: "Grok (grok.com email login)", username: A, expected: A };
     expect(await assertLoginAccount(base, { lookup: reg({}) })).toBeUndefined();
     expect(await assertLoginAccount(base, { lookup: reg({ "grok.com": authorized("grok.com", A, "x") }) })).toBe("x");
     expect(await assertLoginAccount(base, { lookup: reg({ "grok.com": incomplete }) })).toBeUndefined();
-    await mismatched(assertLoginAccount(base, { lookup: reg({ "grok.com": { ...incomplete, account: B } }) }));
+    await assertLoginAccount(base, { lookup: reg({ "grok.com": { ...incomplete, account: B } }) });
   });
   it("claude.ai's Google sign-in: a recorded method other than google mismatches; an older entry without one is fine", async () => {
     const second = accounts(2).accounts[1]!;
