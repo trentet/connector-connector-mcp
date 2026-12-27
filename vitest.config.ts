@@ -2,6 +2,15 @@ import os from "node:os";
 import path from "node:path";
 import { defineConfig } from "vitest/config";
 
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+// EXT-06: diagnostic probes import dist/. Build before the test runner resolves their modules,
+// including in the fresh checkout used by the pull request gate.
+const repoRoot = path.dirname(fileURLToPath(import.meta.url));
+const built = spawnSync(process.execPath, [path.join(repoRoot, "node_modules", "typescript", "bin", "tsc"), "-p", path.join(repoRoot, "tsconfig.json")], { cwd: repoRoot, encoding: "utf8", windowsHide: true, timeout: 120_000 });
+if (built.status !== 0) throw new Error("tests could not build the current source: " + (built.error?.message ?? "") + (built.stdout ?? "") + (built.stderr ?? ""));
+
 // ACCT-C11: the default account-registry source reads bw serve / vault-mcp; tests must never read the live vault.
 export default defineConfig({
   plugins: [{
