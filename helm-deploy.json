@@ -1,0 +1,8 @@
+{
+  "component": "connector-connector-mcp",
+  "kind": "helm-install",
+  "env": "production",
+  "destinations": {
+    "from": "placement"
+  }
+}
