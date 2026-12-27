@@ -1715,12 +1715,12 @@ requirements:
   - id: TC-D035-01
     ac: REQ-D035.AC1
     kind: positive
-    test: test/external-env-contract.test.ts > SI-45 external_env contract > TC-EXT-01 helm-install.json declares the externally
+    test: test/external-env-contract.test.ts > SI-45 external_env contract > TC-D035-01 TC-EXT-01 helm-install.json declares the externally
       written keys
   - id: TC-D035-02
     ac: REQ-D035.AC2
     kind: negative
-    test: test/external-env-contract.test.ts > SI-45 external_env contract > TC-EXT-02 helm-install.json declares valid, unique
+    test: test/external-env-contract.test.ts > SI-45 external_env contract > TC-D035-02 TC-EXT-02 helm-install.json declares valid, unique
       keys that do not overlap managed keys
   files:
   - helm-install.json
