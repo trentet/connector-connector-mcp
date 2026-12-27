@@ -1,5 +1,5 @@
 // @reqs REQ-D035
-// trace: TC-EXT-01, TC-EXT-02
+// trace: TC-EXT-01, TC-EXT-02, TC-D035-01, TC-D035-02
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -22,11 +22,11 @@ describe("SI-45 external_env contract", () => {
   for (const [file, keys] of Object.entries(expected)) {
     const contract = (): Contract => JSON.parse(readFileSync(resolve(process.cwd(), file), "utf8")) as Contract;
 
-    it(`TC-EXT-01 ${file} declares the externally written keys`, () => {
+    it(`TC-D035-01 TC-EXT-01 ${file} declares the externally written keys`, () => {
       expect(contract().external_env).toEqual(keys);
     });
 
-    it(`TC-EXT-02 ${file} declares valid, unique keys that do not overlap managed keys`, () => {
+    it(`TC-D035-02 TC-EXT-02 ${file} declares valid, unique keys that do not overlap managed keys`, () => {
       const c = contract();
       expect(Array.isArray(c.external_env)).toBe(true);
       const actual = c.external_env ?? [];
