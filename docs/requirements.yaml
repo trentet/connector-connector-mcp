@@ -1786,3 +1786,33 @@ requirements:
     at: '2026-12-15'
     source: masters channel, 15 Dec 2026 06:05:24Z (owner, verbatim)
     from: REQ-U029
+- id: REQ-D038
+  kind: derived
+  status: decided
+  title: A client install is valid and verifies its local listener
+  text: Every PowerShell script under scripts/ parses without errors. The task loop registers the tasks of the selected role, and a client install succeeds only when its environment's loopback health endpoint reports the healthy connector-connector-mcp service. See docs/SPEC-client-install-verification.md.
+  acceptance:
+  - id: REQ-D038.AC1
+    text: PowerShell parses every scripts/*.ps1 file, and the registration loop uses the role's task list.
+  - id: REQ-D038.AC2
+    text: The client verify command checks the local health endpoint and fails unless the expected service is healthy.
+  test_cases:
+  - id: TC-D038-01
+    ac: REQ-D038.AC1
+    kind: positive
+    test: test/client-install-verification.test.ts > REQ-D038 client install is valid and verifies its local listener > TC-D038-01 PowerShell parses every install script and the task loop follows the role
+  - id: TC-D038-02
+    ac: REQ-D038.AC2
+    kind: positive
+    test: test/client-install-verification.test.ts > REQ-D038 client install is valid and verifies its local listener > TC-D038-02 the client contract verifies the local listener of the installed environment
+  - id: TC-D038-03
+    ac: REQ-D038.AC2
+    kind: negative
+    test: test/client-install-verification.test.ts > REQ-D038 client install is valid and verifies its local listener > TC-D038-03 verification accepts only the healthy local service and fails otherwise
+  files: [helm-install.json, scripts/install-tasks.ps1, scripts/verify-client.mjs, test/install-role.test.ts, test/client-install-verification.test.ts]
+  tools: []
+  decision:
+    quote: It is impossible to install a connector without making it bolt a hub and a client. The difference is a fucking switch.
+    at: '2026-12-15'
+    source: masters channel, 15 Dec 2026 06:05:24Z (owner, verbatim)
+    from: REQ-U029

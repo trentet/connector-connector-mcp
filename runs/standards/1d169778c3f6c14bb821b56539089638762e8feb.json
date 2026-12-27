@@ -1,0 +1,44 @@
+{
+  "standard": "helm-engineering",
+  "gate": "PR-11",
+  "commit": "1d169778c3f6c14bb821b56539089638762e8feb",
+  "base": "origin/main",
+  "command": "python -X utf8 -B C:\\Users\\KnottyAI\\AppData\\Local\\HELM\\work\\dsm-all-hosts-20261226\\run-cc-combined-gate.py test",
+  "exit": 0,
+  "passed": true,
+  "started_at": "2026-12-27T02:50:06.647785+00:00",
+  "ended_at": "2026-12-27T02:52:07.573014+00:00",
+  "coverage": {
+    "lines": 91.82,
+    "branches": 85.76,
+    "min_lines": 90.0,
+    "min_branches": 85.5
+  },
+  "criteria": {
+    "commit_block": {
+      "ok": true,
+      "exit": 0
+    },
+    "principles": {
+      "ok": true,
+      "exit": 0
+    },
+    "tests": {
+      "ok": true,
+      "exit": 0
+    },
+    "coverage": {
+      "ok": true,
+      "lines": 91.82,
+      "branches": 85.76,
+      "min_lines": 90.0,
+      "min_branches": 85.5
+    },
+    "lint": {
+      "ok": true,
+      "exit": 0,
+      "command": "python -X utf8 -B C:\\Users\\KnottyAI\\AppData\\Local\\HELM\\work\\dsm-all-hosts-20261226\\run-cc-combined-gate.py lint"
+    }
+  },
+  "output_sha256": "7661e4f2813b2a71d354a87dc7317a6717c24fb5751be74c197731c01f688e2b"
+}

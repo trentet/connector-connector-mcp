@@ -1,4 +1,4 @@
-// @reqs REQ-D027, REQ-D037
+// @reqs REQ-D027, REQ-D037, REQ-D038
 // One install, two roles chosen by a switch (helm-host-kit SI-44). Static checks: this container has no PowerShell, so
 // the script's client branch is read, not run; the live run on a Windows host is the install's own verify.
 import { describe, expect, it } from "vitest";
@@ -14,7 +14,8 @@ describe("REQ-D027 hub and client switch", () => {
     expect(c.serves).toBe(false);
     expect(c.generate).toEqual([]);
     expect(c.prerequisites).toEqual([]);
-    expect(c.verify).toEqual(["node", "bin/cc.mjs", "--help"]);
+    // Revised by REQ-D038: a client is verified by its local health endpoint.
+    expect(c.verify).toEqual(["node", "scripts/verify-client.mjs", "{env}"]);
     expect(c.tasks).toContain("-Role");
   });
   it("TC-D037-01 the client contract runs a local listener with the existing bearer token", () => {
