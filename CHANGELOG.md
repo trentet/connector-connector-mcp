@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **REQ-D036:** Add helm-deploy.json so the standard deployment pipeline installs connector-connector-mcp in production on the hosts named by inventory placement.
+
 - **REQ-D035 (helm-install.json):** Declare CC_CHROME_PROFILE in external_env so a standard reinstall preserves its existing value (SI-45). Add coverage tests and support CRLF script shebangs in the test runner.
 
 ## 0.2.23 — 2026-12-26
