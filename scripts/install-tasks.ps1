@@ -4,17 +4,23 @@
 
     .\scripts\install-tasks.ps1 -Environment test [-Role hub|client] [-Start]
 
-  -Role (REQ-D027, helm-host-kit SI-44): hub (the default) registers the server and tunnel tasks. client registers none and
-  removes this environment's server and tunnel tasks if they exist: a client copy serves nothing and is used only for its
-  code and browser profiles on this host (for example by helm-page-backups).
+  -Role (REQ-D027, helm-host-kit SI-44): hub (the default) registers the server and tunnel tasks. client registers only the server task, which listens on 127.0.0.1, and removes this environment's tunnel task (REQ-D037).
 #>
 param([Parameter(Mandatory = $true)][ValidateSet("production", "test")][string]$Environment, [ValidateSet("hub", "client")][string]$Role = "hub", [switch]$Start)
 $ErrorActionPreference = "Stop"
 $base = Join-Path $env:LOCALAPPDATA "HELM\connector-connector-mcp"
 $deploy = Join-Path $base "deploy\$Environment"
 $prefix = if ($Environment -eq "production") { "cc-mcp" } else { "cc-mcp-test" }
+# REQ-D037: a client runs the authenticated local server (scripts/start.mjs binds 127.0.0.1) and never a public tunnel.
 if ($Role -eq "client") {
-    foreach ($kind in "Server", "Tunnel") {
+    if (Get-ScheduledTask -TaskName "$prefix Tunnel" -ErrorAction SilentlyContinue) {
+        Stop-ScheduledTask -TaskName "$prefix Tunnel" -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName "$prefix Tunnel" -Confirm:$false
+        Write-Host "Removed '$prefix Tunnel' (client role: local listener only)."
+    }
+}
+$kinds = if ($Role -eq "client") { @("Server") } else { @("Server", "Tunnel") }
+foreach ($kind in $kinds) {
         $name = "$prefix $kind"
         if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
             Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
@@ -35,6 +41,7 @@ foreach ($kind in "Server", "Tunnel") {
     $trigger = New-ScheduledTaskTrigger -AtLogOn
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero)
     Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+    Enable-ScheduledTask -TaskName $name | Out-Null
     Write-Host "Registered '$name' (AtLogOn)."
     if ($Start) { Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue; Start-ScheduledTask -TaskName $name; Write-Host "Started '$name'." }
 }

@@ -1732,3 +1732,57 @@ requirements:
     at: '2026-12-26'
     source: main chat 2026-12-26 (owner, verbatim)
     from: REQ-U031
+- id: REQ-D036
+  kind: derived
+  status: decided
+  title: connector-connector-mcp declares its standard deployment contract
+  text: The repository root contains helm-deploy.json naming component connector-connector-mcp, kind helm-install, env production, and destinations from placement. It contains no fixed hosts, addresses, ports or secrets. Existing FM-02 and HP-07 gates and owner-set role restrictions remain in force. See docs/SPEC-helm-deploy.md.
+  acceptance:
+  - id: REQ-D036.AC1
+    text: helm-deploy.json declares component connector-connector-mcp, kind helm-install, env production and destinations from placement.
+  - id: REQ-D036.AC2
+    text: helm-deploy.json contains no fields other than component, kind, env and destinations, and no fixed hosts.
+  test_cases:
+  - id: TC-D036-01
+    ac: REQ-D036.AC1
+    kind: positive
+    test: test/helm-deploy-contract.test.ts > deployment contract > TC-D036-01 TC-DEP-01 declares the standard deployment contract
+  - id: TC-D036-02
+    ac: REQ-D036.AC2
+    kind: negative
+    test: test/helm-deploy-contract.test.ts > deployment contract > TC-D036-02 TC-DEP-02 contains no fixed hosts or additional fields
+  files:
+  - helm-deploy.json
+  - test/helm-deploy-contract.test.ts
+  tools: []
+  decision:
+    quote: It is impossible to install a connector without making it bolt a hub and a client. The difference is a fucking switch.
+    at: '2026-12-15'
+    source: masters channel, 15 Dec 2026 06:05:24Z (owner, verbatim)
+    from: REQ-U029
+- id: REQ-D037
+  kind: derived
+  status: decided
+  title: A client install runs an authenticated local listener without a tunnel
+  text: A client install registers and starts the server task, which listens only on 127.0.0.1 and uses the existing CC_MCP_BEARER_TOKEN from the vault. It generates no secret, remains HELM_ROLE=client, and registers no tunnel. This revises REQ-D027 only to add the local listener. See docs/SPEC-client-local-listener.md.
+  acceptance:
+  - id: REQ-D037.AC1
+    text: The client contract declares CC_MCP_BEARER_TOKEN, generates nothing, and starts the client task script.
+  - id: REQ-D037.AC2
+    text: The client branch registers only the server task and removes the tunnel task.
+  test_cases:
+  - id: TC-D037-01
+    ac: REQ-D037.AC1
+    kind: positive
+    test: test/install-role.test.ts > REQ-D027 hub and client switch > TC-D037-01 the client contract runs a local listener with the existing bearer token
+  - id: TC-D037-02
+    ac: REQ-D037.AC2
+    kind: negative
+    test: test/install-role.test.ts > REQ-D027 hub and client switch > TC-D037-02 the client branch registers only the server task and removes the tunnel task
+  files: [helm-install.json, scripts/install-tasks.ps1, test/install-role.test.ts]
+  tools: []
+  decision:
+    quote: It is impossible to install a connector without making it bolt a hub and a client. The difference is a fucking switch.
+    at: '2026-12-15'
+    source: masters channel, 15 Dec 2026 06:05:24Z (owner, verbatim)
+    from: REQ-U029
