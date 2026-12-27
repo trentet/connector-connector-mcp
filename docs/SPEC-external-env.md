@@ -25,7 +25,11 @@ On 25 Dec 2026 a standard reinstall rewrote a connector's environment file and r
 - **TC-EXT-02:** Every declared key matches `/^[A-Za-z_][A-Za-z0-9_]*$/`, appears once, and is absent from the installer's managed key lists. Breaks if a key is invalid, duplicated, contains a value, or overlaps a managed key.
 
 - **REQ-D035:** The install contract and its tests above are traced to REQ-U031.
-- **EXT-03:** Additional tests exercise the CLI, diagnostic probes, entry scripts, hidden-launch checks, adapters, vault client, profile leases, registry validation and account validation, with isolated fixtures. The probe tests require a prior build because the probes import dist/. The full suite must meet the PR-11 coverage floors of 90% lines and 85.5% branches.
+- **EXT-03:** Additional tests exercise the CLI, diagnostic probes, entry scripts, hidden-launch checks, adapters, vault client, profile leases, registry validation and account validation, with isolated fixtures. The probe tests build the current source themselves because the probes import dist/ (EXT-06). The full suite must meet the PR-11 coverage floors of 90% lines and 85.5% branches.
 
 - **EXT-04:** The test runner loads repository scripts that begin with a shebang whether the checkout uses LF or Windows CRLF line endings. The production scripts and their shebangs remain unchanged. Breaks if a CRLF shebang prevents the start or deploy script from loading.
 - **EXT-05:** Every new test removes its temporary folders with retries, so a folder that Windows briefly holds does not end the test run (PR-04). Breaks if a new test removes a folder recursively without retries.
+
+- **EXT-06:** The diagnostic probe tests build the current source before running, so they pass in a fresh checkout where the pull request gate runs the test suite without a separate build. A failed build fails the probe tests.
+- **TC-D035-01:** test/external-env-contract.test.ts checks that helm-install.json declares exactly CC_CHROME_PROFILE in external_env.
+- **TC-D035-02:** test/external-env-contract.test.ts checks that every declared key is a valid, unique environment variable name and does not overlap installer-managed keys.
