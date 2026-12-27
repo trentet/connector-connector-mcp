@@ -1732,3 +1732,30 @@ requirements:
     at: '2026-12-26'
     source: main chat 2026-12-26 (owner, verbatim)
     from: REQ-U031
+- id: REQ-D036
+  kind: derived
+  status: decided
+  title: connector-connector-mcp declares its standard deployment contract
+  text: The repository root contains helm-deploy.json naming component connector-connector-mcp, kind helm-install, env production, and destinations from placement. It contains no fixed hosts, addresses, ports or secrets. Existing FM-02 and HP-07 gates and owner-set role restrictions remain in force. See docs/SPEC-helm-deploy.md.
+  acceptance:
+  - id: REQ-D036.AC1
+    text: helm-deploy.json declares component connector-connector-mcp, kind helm-install, env production and destinations from placement.
+  - id: REQ-D036.AC2
+    text: helm-deploy.json contains no fields other than component, kind, env and destinations, and no fixed hosts.
+  test_cases:
+  - id: TC-D036-01
+    ac: REQ-D036.AC1
+    kind: positive
+    test: test/helm-deploy-contract.test.ts > deployment contract > TC-D036-01 TC-DEP-01 declares the standard deployment contract
+  - id: TC-D036-02
+    ac: REQ-D036.AC2
+    kind: negative
+    test: test/helm-deploy-contract.test.ts > deployment contract > TC-D036-02 TC-DEP-02 contains no fixed hosts or additional fields
+  files:
+  - helm-deploy.json
+  - test/helm-deploy-contract.test.ts
+  tools: []
+  decision:
+    quote: It is impossible to install a connector without making it both a hub and a client
+    at: '2026-12-15'
+    source: HP-26 (owner, verbatim)
