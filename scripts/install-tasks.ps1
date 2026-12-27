@@ -21,17 +21,6 @@ if ($Role -eq "client") {
 }
 $kinds = if ($Role -eq "client") { @("Server") } else { @("Server", "Tunnel") }
 foreach ($kind in $kinds) {
-        $name = "$prefix $kind"
-        if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
-            Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
-            Unregister-ScheduledTask -TaskName $name -Confirm:$false
-            Write-Host "Removed '$name' (client role: serves nothing)."
-        }
-    }
-    Write-Host "Client role: no server or tunnel task registered for $Environment."
-    return
-}
-foreach ($kind in "Server", "Tunnel") {
     $script = Join-Path $deploy ("scripts\run-{0}.ps1" -f $kind.ToLower())
     if (-not (Test-Path $script)) { throw "$script not found: deploy first (node scripts\deploy.mjs $Environment)" }
     $name = "$prefix $kind"
