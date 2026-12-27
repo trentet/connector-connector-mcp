@@ -1811,3 +1811,8 @@ requirements:
     test: test/client-install-verification.test.ts > REQ-D038 client install is valid and verifies its local listener > TC-D038-03 verification accepts only the healthy local service and fails otherwise
   files: [helm-install.json, scripts/install-tasks.ps1, scripts/verify-client.mjs, test/install-role.test.ts, test/client-install-verification.test.ts]
   tools: []
+  decision:
+    quote: It is impossible to install a connector without making it bolt a hub and a client. The difference is a fucking switch.
+    at: '2026-12-15'
+    source: masters channel, 15 Dec 2026 06:05:24Z (owner, verbatim)
+    from: REQ-U029
