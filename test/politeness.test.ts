@@ -90,9 +90,13 @@ describe("lane admission gate", () => {
     expect(starts[2]).toBeGreaterThanOrEqual(3500);       // the third waits for a slot (capacity 2) until the first finishes
   }, 60000);
   it("CC_ADMIT=off disables the gate", async () => {
-    lanes(); process.env.CC_ADMIT_MAX_CPU = "0.0001"; process.env.CC_ADMIT = "off";
-    const a = await acquireLane({ waitMs: 5000 }); const t = Date.now(); const b = await acquireLane({ waitMs: 5000 });
-    expect(Date.now() - t).toBeLessThan(1000); a.release(); b.release();
+    lanes(); process.env.CC_ADMIT_MAX_CPU = "0.0001"; process.env.CC_ADMIT_MIN_FREE_GB = "1000000000"; process.env.CC_ADMIT = "off";
+    // The impossible memory threshold proves admission was bypassed without depending on scheduler timing.
+    const a = await acquireLane({ waitMs: 5000 });
+    try {
+      const b = await acquireLane({ waitMs: 5000 });
+      try { expect(b.port).not.toBe(a.port); } finally { b.release(); }
+    } finally { a.release(); }
   });
 });
 

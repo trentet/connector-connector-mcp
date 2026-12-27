@@ -71,17 +71,14 @@ export function expectedIdentity(acc: { email?: string; loginProvider?: Partial<
 }
 
 /**
- * A registry entry, when the owner made one, must name the same account as the run; a tampered entry refuses.
+ * A legacy registry entry contributes method metadata only when verified and for the specified task account.
  * ACCT-C11: returns the sign-in method the owner recorded with it. ACCT-C12: an older entry signed without one
  * (incomplete) still names its account; it simply records no method (the entry's own method is settled on pull).
  */
 async function registryAgrees(service: string, expected: string, deps: ChoiceDeps): Promise<string | undefined> {
   const lookup = await (deps.lookup ?? ((s: string) => lookupAccount(s)))(service);
-  if (lookup.status === "tampered") throw new AccountNotAuthorizedError(`the account authorization for ${lookup.service} is invalid (${lookup.reason}); refusing`);
-  if ((lookup.status === "authorized" || lookup.status === "incomplete") && lookup.account !== normAccount(expected)) {
-    throw new AccountMismatchError(`the account specified for this run is not the one the owner named for ${lookup.service}; refusing`);
-  }
-  return lookup.status === "authorized" ? lookup.signInMethod : undefined;
+  // The task's explicit account is authoritative. Legacy metadata can only describe that same account.
+  return lookup.status === "authorized" && lookup.account === normAccount(expected) ? lookup.signInMethod : undefined;
 }
 
 /** ACCT-C11: the registry service each platform's account is named under (services, not login methods). */
@@ -130,7 +127,7 @@ export function resolveVaultLoginMethod(entries: readonly VaultLoginRef[], regis
   if (methods.length > 1) {
     const rec = registryMethod?.trim().toLowerCase();
     if (rec && methods.includes(rec)) return rec;
-    throw new AccountNotAuthorizedError(`several vault logins for this account disagree on sign-in method (${methods.join(", ")}); the approval record must pick one`);
+    throw new AccountNotAuthorizedError(`several vault logins for this account disagree on sign-in method (${methods.join(", ")}); the run must specify the matching credential method`);
   }
   const rec = registryMethod?.trim().toLowerCase();
   return rec || undefined;
@@ -166,7 +163,7 @@ export const ccMethodErrors = { refuse: (m: string) => new AccountNotAuthorizedE
 
 /**
  * ACCT-C02: before cc types a vault login into a site's own sign-in form. The run's specified account (`expected`)
- * is required, the vault entry's username must be exactly it, and an owner registry entry for the service must agree.
+ * is required, the vault entry's username must be exactly it, with no separate account-selection prerequisite.
  * Returns the sign-in method the registry recorded, if any (ACCT-C12: the entry's own method is settled on pull).
  */
 export async function assertLoginAccount(o: { service: string; label: string; username: string; expected?: string }, deps: ChoiceDeps = {}): Promise<string | undefined> {
@@ -180,7 +177,7 @@ export const signInService = (accountId: string) => `cc-signin:${accountId.toLow
 
 /**
  * ACCT-C01: before cc signs a named cc account in to claude.ai. The account must carry its email (the exact account
- * to sign in), and an owner registry entry for cc-signin:<id>, when there is one, must name that email.
+ * to sign in), legacy matching metadata can describe the sign-in method.
  */
 export async function assertSignInAccount(acc: AccountDef, deps: ChoiceDeps = {}): Promise<void> {
   if (!normAccount(acc.email)) throw new AccountNotAuthorizedError(`account "${acc.id}" has no email, so the account to sign in is not specified; refusing`);
