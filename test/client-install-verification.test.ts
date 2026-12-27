@@ -92,3 +92,25 @@ describe("REQ-D038 client install is valid and verifies its local listener", () 
     })).resolves.toBeUndefined();
   }, 30000);
 });
+
+describe("REQ-D038 client verification command", () => {
+  it("TC-D038-03 the command reports success for a healthy local service and failure otherwise", async () => {
+    const { vi } = await import("vitest");
+    const v = await load();
+    const logs: string[] = [];
+    const errors: string[] = [];
+    const log = vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => { logs.push(a.join(" ")); });
+    const error = vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => { errors.push(a.join(" ")); });
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ status: "ok", service: "connector-connector-mcp" }), { status: 200 }));
+    try {
+      expect(await v.main(["node", "scripts/verify-client.mjs", "production"])).toBe(0);
+      expect(await v.main(["node", "scripts/verify-client.mjs", "invalid"])).toBe(1);
+      expect(logs).toContain("connector-connector-mcp client is healthy on 127.0.0.1:8810");
+      expect(errors.join("\n")).toMatch(/Usage/);
+    } finally {
+      log.mockRestore();
+      error.mockRestore();
+      fetchMock.mockRestore();
+    }
+  });
+});

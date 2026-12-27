@@ -27,12 +27,15 @@ export async function verifyClient(env, deps = {}) {
   throw new Error("connector-connector-mcp did not become healthy at " + url + ": " + last);
 }
 
-if (process.argv[1] && pathToFileURL(realpathSync(resolve(process.argv[1]))).href === pathToFileURL(realpathSync(new URL(import.meta.url))).href) {
+export async function main(argv) {
   try {
-    await verifyClient(process.argv[2]);
-    console.log("connector-connector-mcp client is healthy on 127.0.0.1:" + PORTS[process.argv[2]]);
+    await verifyClient(argv[2]);
+    console.log("connector-connector-mcp client is healthy on 127.0.0.1:" + PORTS[argv[2]]);
+    return 0;
   } catch (e) {
     console.error(e instanceof Error ? e.message : String(e));
-    process.exitCode = 1;
+    return 1;
   }
 }
+
+if (process.argv[1] && pathToFileURL(realpathSync(resolve(process.argv[1]))).href === pathToFileURL(realpathSync(new URL(import.meta.url))).href) process.exitCode = await main(process.argv);
